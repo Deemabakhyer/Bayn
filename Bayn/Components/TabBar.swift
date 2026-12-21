@@ -7,12 +7,64 @@
 
 import SwiftUI
 
-struct TabBar: View {
+enum AppTab: String, CaseIterable, Hashable {
+
+    case index = "الفهرس"
+    case quran = "القرآن الكريم"
+    case bookmarks = "المرجعيات"
+
+    var icon: String {
+        switch self {
+        case .index:
+            "list.bullet"
+
+        case .quran:
+            "book"
+
+        case .bookmarks:
+            "bookmark"
+        }
+    }
+}
+
+struct RootView: View {
+
+    @State private var selection: AppTab = .bookmarks
+
     var body: some View {
-        Text(/*@START_MENU_TOKEN@*/"Hello, World!"/*@END_MENU_TOKEN@*/)
+
+        TabView(selection: $selection) {
+
+            Tab(
+                AppTab.index.rawValue,
+                systemImage: AppTab.index.icon,
+                value: AppTab.index
+            ) {
+                ContentView()
+            }
+
+            Tab(
+                AppTab.quran.rawValue,
+                systemImage: AppTab.quran.icon,
+                value: AppTab.quran
+            ) {
+                ContentView()
+
+            }
+
+            Tab(
+                AppTab.bookmarks.rawValue,
+                systemImage: AppTab.bookmarks.icon,
+                value: AppTab.bookmarks
+            ) {
+                ContentView()
+            }
+        }
+        .tint(.accent)
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }
 
 #Preview {
-    TabBar()
+    RootView()
 }
