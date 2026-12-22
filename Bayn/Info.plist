@@ -4,6 +4,11 @@
 <dict>
 	<key>UIAppFonts</key>
 	<array>
+		<string>thmanyah-sans-Regular.otf</string>
+		<string>thmanyah-sans-Medium.otf</string>
+		<string>thmanyah-sans-Light.otf</string>
+		<string>thmanyah-sans-Bold.otf</string>
+		<string>thmanyah-sans-Black.otf</string>
 		<string>KFGQPC Hafs V30.ttf</string>
 		<string>maqroo-regular-file.ttf</string>
 	</array>
