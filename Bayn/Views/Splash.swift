@@ -56,8 +56,8 @@ struct SplashView: View {
                 .frame(width: 118, height: 118)
                 .position(x: 324, y: 165)
 
-            Text("بيّن")
-                .font(.system(size: 150, weight: .bold))
+            Text("بيّــن")
+                .appFont(.thmanyahBold, size: 100)
                 .foregroundStyle(Color.Parchment)
                 .lineLimit(1)
                 .minimumScaleFactor(0.1)
@@ -71,7 +71,7 @@ struct SplashView: View {
 
     private var verse: some View {
         Text("‹هَٰذَا بَيَانٌ لِّلنَّاسِ وَهُدًى وَمَوْعِظَةٌ لِّلْمُتَّقِينَ›")
-            .font(.system(size: 19, weight: .medium))
+            .appFont(.thmanyahMedium, size: 20)
             .foregroundStyle(Color.Parchment)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
