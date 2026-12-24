@@ -2,30 +2,6 @@ import SwiftUI
 
 // MARK: - Fonts & Text Sources
 
-private enum BaynFonts {
-	static let maqroo = "Maqroo"
-	static let thmanya = "ThmanyahSans-Regular"
-	static let uthmani = "KFGQPC HAFS Uthmanic Script"
-
-	static func ui(size: CGFloat, style: QuranFontStyle) -> Font {
-		switch style {
-		case .readable:
-			return .custom(maqroo, size: size)
-		case .uthmani:
-			return .custom(thmanya, size: size)
-		}
-	}
-
-	static func quranPreview(size: CGFloat, style: QuranFontStyle) -> Font {
-		switch style {
-		case .readable:
-			return .custom(maqroo, size: size)
-		case .uthmani:
-			return .custom(uthmani, size: size)
-		}
-	}
-}
-
 private enum QuranTextSource {
 	static let uthmaniLines: [String] = loadLines(named: "quran-uthmani")
 	static let simpleCleanLines: [String] = loadLines(named: "quran-simple-clean")
@@ -191,7 +167,7 @@ struct BaynSettingsView: View {
 
 			VStack(alignment: .trailing, spacing: 4) {
 				Text("الإعدادات")
-					.font(BaynFonts.ui(size: fontStyle == .readable ? 38 : 32, style: fontStyle))
+					.font(AppFont.ui(size: fontStyle == .readable ? 38 : 32, style: fontStyle))
 					.foregroundStyle(primaryText)
 					.environment(\.layoutDirection, .rightToLeft)
 					.multilineTextAlignment(.trailing)
@@ -216,12 +192,12 @@ struct BaynSettingsView: View {
 
 		return VStack(alignment: .trailing, spacing: 18) {
 			Text("حجم الخط")
-				.font(BaynFonts.ui(size: cardTitleFontSize, style: fontStyle))
+				.font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
 				.foregroundStyle(primaryText.opacity(0.9))
 				.frame(maxWidth: .infinity, alignment: .trailing)
 
 			Text(formattedPreviewText)
-				.font(BaynFonts.quranPreview(size: previewFontSize, style: fontStyle))
+				.font(AppFont.quranPreview(size: previewFontSize, style: fontStyle))
 				.foregroundStyle(primaryText)
 				.lineSpacing(viewModel.state.lineSpacing)
 				.environment(\.layoutDirection, .rightToLeft)
@@ -265,7 +241,7 @@ struct BaynSettingsView: View {
 				Spacer()
 
 				TextField("", text: $fontSizeDraft)
-					.font(BaynFonts.ui(size: 18, style: fontStyle))
+					.font(AppFont.ui(size: 18, style: fontStyle))
 					.foregroundStyle(Color.Moss)
 					.multilineTextAlignment(.center)
 					.keyboardType(.default)
@@ -316,7 +292,7 @@ struct BaynSettingsView: View {
 				Spacer()
 
 				Text("إظهار الحركات")
-					.font(BaynFonts.ui(size: cardTitleFontSize, style: fontStyle))
+					.font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
 					.foregroundStyle(primaryText.opacity(0.9))
 					.environment(\.layoutDirection, .rightToLeft)
 			}
@@ -361,14 +337,14 @@ struct BaynSettingsView: View {
 		VStack(alignment: .trailing, spacing: 14) {
 			HStack {
 				Text(valueText)
-					.font(BaynFonts.ui(size: 15, style: fontStyle))
+					.font(AppFont.ui(size: 15, style: fontStyle))
 					.foregroundStyle(primaryText.opacity(0.85))
 					.monospacedDigit()
 
 				Spacer()
 
 				Text(title)
-					.font(BaynFonts.ui(size: cardTitleFontSize, style: fontStyle))
+					.font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
 					.foregroundStyle(primaryText.opacity(0.9))
 			}
 
@@ -392,7 +368,7 @@ struct BaynSettingsView: View {
 	) -> some View {
 		VStack(alignment: .trailing, spacing: 16) {
 			Text(title)
-				.font(BaynFonts.ui(size: cardTitleFontSize, style: fontStyle))
+				.font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
 				.foregroundStyle(primaryText.opacity(0.9))
 				.frame(maxWidth: .infinity, alignment: .trailing)
 
@@ -405,7 +381,7 @@ struct BaynSettingsView: View {
 						}
 					} label: {
 						Text(option[keyPath: label])
-							.font(BaynFonts.ui(size: 17, style: fontStyle))
+							.font(AppFont.ui(size: 17, style: fontStyle))
 							.foregroundStyle(isSelected ? selectedSegmentText : unselectedSegmentText)
 							.environment(\.layoutDirection, .rightToLeft)
 							.multilineTextAlignment(.center)
