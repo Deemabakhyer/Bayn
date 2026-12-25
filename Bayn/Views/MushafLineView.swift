@@ -1,0 +1,225 @@
+//
+//  MushafLineView.swift
+//  Bayn
+//
+//  يرسم سطر وحد من أسطر المصحف: مشدود من اليمين لليسار مثل المطبوع، أو في النص إذا كان قصير
+//
+
+import SwiftUI
+import UIKit
+import CoreText
+
+// MARK: - مقاسات الصفحة
+
+enum MushafLayout {
+    static let sidePadding: CGFloat = 16   // يمين ويسار
+    static let topArea: CGFloat = 34       // السطر الصغير فوق (اسم السورة والجزء)
+    static let bottomArea: CGFloat = 30    // رقم الصفحة تحت
+
+    /// عرض السطر بدون شد
+    static func naturalWidth(of text: String, fontName: String, fontSize: CGFloat) -> CGFloat {
+        let line = CTLineCreateWithAttributedString(attributed(text, fontName: fontName, fontSize: fontSize,
+                                                               color: UIColor.black.cgColor))
+        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }
+
+    /// طول السطر بالنسبة لحجم الخط. الحركات اللي فوق وتحت تقدر تطلع شوي برا السطر مثل المصحف المطبوع
+    static let lineHeightRatio: CGFloat = 1.55
+
+    /// كم يطلع رسم السطر برا مكانه من فوق وتحت (عشان الحركات ما تنقص)
+    static func overdraw(lineHeight: CGFloat) -> CGFloat { lineHeight * 0.35 }
+
+    static func attributed(_ text: String, fontName: String, fontSize: CGFloat, color: CGColor) -> NSAttributedString {
+        let font = UIFont(name: fontName, size: fontSize) ?? .systemFont(ofSize: fontSize)
+        return NSAttributedString(string: text, attributes: [
+            .font: font,
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): color
+        ])
+    }
+}
+
+// MARK: - السطر
+
+struct MushafLineView: UIViewRepresentable {
+
+    let line: MushafLine
+    let fontName: String
+    let fontSize: CGFloat
+    let isDark: Bool
+    /// لون النص (في المسطرة بالوضع الداكن يصير غامق على بطاقة فاتحة)
+    let textColorName: String
+    let hiddenIDs: Set<String>
+    let highlightedIDs: Set<String>
+
+    /// المسطرة شغالة: السحب لفوق وتحت ينقلها
+    let rulerDragEnabled: Bool
+    let slotHeight: CGFloat
+
+    var onTap: (_ ayahID: String?) -> Void
+    var onLongPress: (_ ayahID: String) -> Void
+    /// كم سطر تحرك الإصبع من هذا السطر (موجب لتحت)
+    var onRulerDrag: (_ lineOffset: Int) -> Void
+
+    func makeUIView(context: Context) -> LineDrawingView {
+        let view = LineDrawingView()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.contentMode = .redraw
+        return view
+    }
+
+    func updateUIView(_ view: LineDrawingView, context: Context) {
+        view.line = line
+        view.fontName = fontName
+        view.fontSize = fontSize
+        view.textColorName = textColorName
+        view.hiddenIDs = hiddenIDs
+        view.highlightedIDs = highlightedIDs
+        view.onTap = onTap
+        view.onLongPress = onLongPress
+        view.rulerDragEnabled = rulerDragEnabled
+        view.slotHeight = slotHeight
+        view.onRulerDrag = onRulerDrag
+        view.setNeedsDisplay()
+    }
+}
+
+final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
+
+    var line: MushafLine?
+    var fontName = ""
+    var fontSize: CGFloat = 20
+    var textColorName = "Font"
+    var hiddenIDs: Set<String> = []
+    var highlightedIDs: Set<String> = []
+    var onTap: ((String?) -> Void)?
+    var onLongPress: ((String) -> Void)?
+    var rulerDragEnabled = false
+    var slotHeight: CGFloat = 40
+    var onRulerDrag: ((Int) -> Void)?
+
+    private var drawnLine: CTLine?
+    private var originX: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+        longPress.minimumPressDuration = 0.4
+        addGestureRecognizer(longPress)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.delegate = self
+        addGestureRecognizer(pan)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: الرسم
+
+    override func draw(_ rect: CGRect) {
+        guard let line, let context = UIGraphicsGetCurrentContext() else { return }
+        let traits = traitCollection
+        let textColor = (UIColor(named: textColorName) ?? .label).resolvedColor(with: traits)
+        let accent = (UIColor(named: "Accent") ?? .systemPurple).resolvedColor(with: traits)
+        let secondary = (UIColor(named: "Secondary") ?? .systemGray5).resolvedColor(with: traits)
+
+        // النص (والآيات المخفية بلون شفاف)
+        let text = NSMutableAttributedString(attributedString:
+            MushafLayout.attributed(line.text, fontName: fontName, fontSize: fontSize, color: textColor.cgColor))
+        for segment in line.segments where hiddenIDs.contains(segment.ayahID) {
+            text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+                              value: UIColor.clear.cgColor, range: segment.textRange)
+        }
+
+        var ctLine = CTLineCreateWithAttributedString(text)
+
+        // السطر الأطول من العرض: يصغر خطه شوي لحاله عشان يدخل
+        let natural = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
+        if natural > bounds.width, bounds.width > 0 {
+            let smaller = fontSize * bounds.width / natural * 0.995
+            text.addAttribute(.font, value: UIFont(name: fontName, size: smaller) ?? .systemFont(ofSize: smaller),
+                              range: NSRange(location: 0, length: text.length))
+            ctLine = CTLineCreateWithAttributedString(text)
+        }
+
+        if !line.centered, let justified = CTLineCreateJustifiedLine(ctLine, 1.0, Double(bounds.width)) {
+            ctLine = justified
+        }
+        drawnLine = ctLine
+
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        let width = CGFloat(CTLineGetTypographicBounds(ctLine, &ascent, &descent, nil))
+        originX = line.centered ? (bounds.width - width) / 2 : 0
+        let baseline = (bounds.height + ascent - descent) / 2
+
+        // خلفية الآية المحددة أو اللي عليها علامة
+        for segment in line.segments where highlightedIDs.contains(segment.ayahID) && !hiddenIDs.contains(segment.ayahID) {
+            let r = segmentRect(for: segment.fullRange, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
+            accent.withAlphaComponent(0.2).setFill()
+            UIBezierPath(roundedRect: r, cornerRadius: 6).fill()
+        }
+
+        // غطاء العين: لكل آية غطاء لحالها، والعلامة ۝ تبقى ظاهرة
+        for segment in line.segments where hiddenIDs.contains(segment.ayahID) && segment.textRange.length > 0 {
+            let r = segmentRect(for: segment.textRange, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
+                .insetBy(dx: 2, dy: 2)
+            secondary.setFill()
+            UIBezierPath(roundedRect: r, cornerRadius: min(12, r.height / 2)).fill()
+        }
+
+        // رسم السطر
+        context.saveGState()
+        context.textMatrix = .identity
+        context.translateBy(x: 0, y: bounds.height)
+        context.scaleBy(x: 1, y: -1)
+        context.textPosition = CGPoint(x: originX, y: bounds.height - baseline)
+        CTLineDraw(ctLine, context)
+        context.restoreGState()
+    }
+
+    /// مكان جزء من النص في السطر
+    private func segmentRect(for range: NSRange, in ctLine: CTLine, baseline: CGFloat,
+                      ascent: CGFloat, descent: CGFloat) -> CGRect {
+        let a = CTLineGetOffsetForStringIndex(ctLine, range.location, nil)
+        let b = CTLineGetOffsetForStringIndex(ctLine, NSMaxRange(range), nil)
+        let minX = originX + min(a, b)
+        let maxX = originX + max(a, b)
+        return CGRect(x: minX - 3, y: baseline - ascent * 0.8, width: maxX - minX + 6,
+                      height: ascent * 0.8 + descent * 1.2)
+    }
+
+    // MARK: الضغط
+
+    private func ayahID(at point: CGPoint) -> String? {
+        guard let line, let drawnLine else { return nil }
+        let index = CTLineGetStringIndexForPosition(drawnLine, CGPoint(x: point.x - originX, y: 0))
+        return line.segments.first { NSLocationInRange(index, $0.fullRange) }?.ayahID
+            ?? line.segments.first { index == NSMaxRange($0.fullRange) }?.ayahID
+    }
+
+    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        onTap?(ayahID(at: gesture.location(in: self)))
+    }
+
+    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard gesture.state == .began || gesture.state == .changed, slotHeight > 0 else { return }
+        let overdraw = (bounds.height - slotHeight) / 2
+        let y = gesture.location(in: self).y - overdraw
+        onRulerDrag?(Int(floor(y / slotHeight)))
+    }
+
+    /// سحب المسطرة يبدأ بس إذا المسطرة شغالة والسحب لفوق أو تحت (عشان تقليب الصفحات يبقى شغال)
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        // نتحكم بسحب المسطرة حقنا بس. أي سحب ثاني (مثل تقليب الصفحات) نخليه يشتغل عادي
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === self else { return true }
+        guard rulerDragEnabled else { return false }
+        let velocity = pan.velocity(in: self)
+        return abs(velocity.y) > abs(velocity.x)
+    }
+
+    @objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let id = ayahID(at: gesture.location(in: self)) else { return }
+        onLongPress?(id)
+    }
+}

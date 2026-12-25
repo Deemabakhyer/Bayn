@@ -9,8 +9,14 @@ import SwiftUI
 
 struct VerticalBar: View {
 
-    @State private var selection: ReadingTool = .ruler
-    @Namespace private var highlight
+    /// الأدوات المفعلة (تجي من الصفحة)
+    var activeTools: Set<ReadingTool> = []
+    /// البوك مارك يشتغل بس إذا فيه آية محددة
+    var isBookmarkEnabled = false
+    /// الآية المحددة عليها علامة؟
+    var isBookmarked = false
+    /// يبلغ الصفحة بالزر اللي انضغط
+    var onTap: (ReadingTool) -> Void = { _ in }
 
     private let highlightColor = Color.accent
 
@@ -20,31 +26,44 @@ struct VerticalBar: View {
 
             ForEach(ReadingTool.allCases, id: \.self) { tool in
 
+                let isOn = activeTools.contains(tool) || (tool == .bookmark && isBookmarked)
+                let isDisabled = tool == .bookmark && !isBookmarkEnabled
+
                 Button {
                     withAnimation(.smooth) {
-                        selection = tool
+                        onTap(tool)
                     }
                 } label: {
-                    Image(systemName: tool.icon)
+                    Image(systemName: iconName(for: tool, isOn: isOn))
                         .font(.system(size: 20))
-                        .foregroundStyle(selection == tool ? Color.white : Color.primary)
+                        .foregroundStyle(isOn ? Color.white : Color.primary)
                         .frame(width: 48, height: 48)
                         .background {
-                            if selection == tool {
-                                Circle()
-                                    .fill(highlightColor)
-                                    .matchedGeometryEffect(id: "highlight", in: highlight)
+                            if isOn {
+                                Circle().fill(highlightColor)
                             }
                         }
                 }
                 .buttonStyle(.plain)
+                .disabled(isDisabled)
+                .opacity(isDisabled ? 0.35 : 1)
             }
         }
         .padding(6)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular.tint(Color.white.opacity(0.55)), in: .capsule)
+        .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
+    }
+
+    /// العين المفعلة تصير عين عليها خط، والعلامة المحفوظة تصير معبّاة
+    private func iconName(for tool: ReadingTool, isOn: Bool) -> String {
+        switch tool {
+        case .focus where isOn: "eye.slash"
+        case .bookmark where isBookmarked: "bookmark.fill"
+        default: tool.icon
+        }
     }
 }
 
 #Preview {
-    VerticalBar()
+    VerticalBar(activeTools: [.ruler])
 }
