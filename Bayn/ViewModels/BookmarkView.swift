@@ -1,10 +1,3 @@
-
-//  BookMarkView.swift
-//  Bayn
-//
-//  Created by Eman Hisham Ghamri on 14/07/1448 AH.
-//
-
 import SwiftUI
 
 // MARK: - 1. Mock data (temporary, for previews only)
@@ -25,6 +18,8 @@ struct Bookmark: Identifiable {
                  text: "أُولَٰئِكَ عَلَىٰ هُدًى مِّن رَّبِّهِمْ ۖ وَأُولَٰئِكَ هُمُ الْمُفْلِحُونَ")
     ]
 }
+
+
 
 // MARK: - 2. Shared style
 struct BookmarkTheme {
@@ -51,6 +46,8 @@ extension Font {
         .custom("Maqroo-Regular", size: size, relativeTo: style)
     }
 }
+
+
 
 
 // MARK: - 2. The page
@@ -92,6 +89,8 @@ struct BookmarksView: View {
         .environment(\.layoutDirection, .rightToLeft)
     }
 }
+
+
 
 // MARK: - 3. One box
 struct BookmarkCard: View {
