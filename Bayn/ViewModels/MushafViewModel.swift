@@ -1,0 +1,399 @@
+//
+//  MushafViewModel.swift
+//  Bayn
+//
+
+import SwiftUI
+import Observation
+
+@Observable
+final class MushafViewModel {
+
+    // MARK: - البيانات
+    private(set) var surahs: [Surah] = []
+    private(set) var pages: [Page] = []
+    private var allAyahs: [Ayah] = []
+    private var pageOfAyah: [String: Int] = [:]
+
+    // MARK: - حالة الشاشة
+    var currentPage: Int? = 1
+    var barsVisible = true
+    private(set) var selectedAyahID: String?
+    private(set) var activeTools: Set<ReadingTool> = []
+    var isSearchPresented = false
+    private(set) var bookmarks: Set<String> = []
+
+    /// يفتح شاشة الإعدادات (يتربط بعدين)
+    var onOpenSettings: () -> Void = {}
+
+    // MARK: - الخطوط
+    let quranFontName = "KFGQPCHAFSUthmanicScript-Regula"
+    let uiFontName = "thmanyahsans-Regular"
+    /// حجم الخط: يتحسب مرة وحدة عشان أطول سطر في المصحف يدخل في عرض الشاشة، والـ١٥ سطر تدخل في طولها
+    private(set) var fontSize: CGFloat = 20
+    /// طول السطر الواحد (طول الشاشة مقسوم على ١٥)
+    private(set) var lineHeight: CGFloat = 40
+    private var fittedSize: CGSize = .zero
+    /// عرض عينة من أسطر المصحف على حجم ٢٠ (يتحسب مرة وحدة)
+    @ObservationIgnored private var lineWidthsAt20: [CGFloat] = []
+
+    private let bookmarksKey = "bookmarks"
+
+    init() {
+        bookmarks = Set(UserDefaults.standard.stringArray(forKey: bookmarksKey) ?? [])
+        loadQuran()
+    }
+
+    // MARK: - أسئلة الشاشة
+
+    func surah(_ number: Int) -> Surah? {
+        guard number >= 1, number <= surahs.count else { return nil }
+        return surahs[number - 1]
+    }
+
+    func isActive(_ tool: ReadingTool) -> Bool {
+        activeTools.contains(tool)
+    }
+
+    func isSelected(_ ayahID: String) -> Bool {
+        selectedAyahID == ayahID
+    }
+
+    /// العين: تخفي كل آيات الصفحة، أو الآية المحددة بس
+    func hiddenIDs(on page: Page) -> Set<String> {
+        guard activeTools.contains(.focus) else { return [] }
+        if let selected = selectedAyahID { return [selected] }
+        return Set(page.ayahs.map(\.id))
+    }
+
+    var isSelectedBookmarked: Bool {
+        guard let id = selectedAyahID else { return false }
+        return bookmarks.contains(id)
+    }
+
+    // MARK: - حجم الخط
+
+    /// يحسب حجم الخط وطول السطر على مقاس الشاشة
+    func fit(to size: CGSize) {
+        guard size.width > 0, size.height > 0, size != fittedSize, !pages.isEmpty else { return }
+        fittedSize = size
+
+        if lineWidthsAt20.isEmpty {
+            // عينة سطر من كل ٨ أسطر تكفي، وتخلي فتح التطبيق سريع
+            let lines = pages.flatMap(\.lines).filter { $0.kind == .text && !$0.centered }
+            lineWidthsAt20 = stride(from: 0, to: lines.count, by: 8)
+                .map { MushafLayout.naturalWidth(of: lines[$0].text, fontName: quranFontName, fontSize: 20) }
+                .sorted()
+        }
+
+        let width = size.width - MushafLayout.sidePadding * 2
+        let height = size.height - MushafLayout.topArea - MushafLayout.bottomArea
+        lineHeight = floor(height / 15)
+
+        // الحجم يتحسب على أغلب الأسطر (٨٥٪) عشان ما تطلع فراغات كبيرة بين الكلمات.
+        // الأسطر القليلة الأطول يصغر خطها شوي لحالها عشان تدخل
+        let typical = lineWidthsAt20.isEmpty ? 1 : lineWidthsAt20[Int(Double(lineWidthsAt20.count - 1) * 0.85)]
+        let byWidth = 20 * width / typical
+        let byHeight = lineHeight / MushafLayout.lineHeightRatio
+        fontSize = floor(min(byWidth, byHeight) * 10) / 10
+    }
+
+    // MARK: - أفعال المستخدم
+
+    /// تاب على الصفحة: يلغي التحديد إذا فيه آية محددة، وإلا يظهر/يخفي الأشرطة
+    func tapPage() {
+        if selectedAyahID != nil {
+            selectedAyahID = nil
+        } else {
+            barsVisible.toggle()
+        }
+    }
+
+    /// ضغط طويل على آية
+    func selectAyah(_ id: String) {
+        selectedAyahID = id
+        barsVisible = true
+    }
+
+    func clearSelection() {
+        selectedAyahID = nil
+    }
+
+    /// ضغط زر في السايد بار
+    func tapTool(_ tool: ReadingTool) {
+        switch tool {
+        case .ruler, .focus:
+            if activeTools.contains(tool) {
+                activeTools.remove(tool)
+            } else {
+                // المسطرة والعين: وحدة بس منهم
+                activeTools.remove(tool == .ruler ? .focus : .ruler)
+                activeTools.insert(tool)
+            }
+        case .listen, .record:
+            // يشتغلون بعد ربط القارئ والمودل
+            break
+        case .bookmark:
+            toggleBookmark()
+        case .settings:
+            onOpenSettings()
+        case .search:
+            isSearchPresented = true
+        }
+    }
+
+    private func toggleBookmark() {
+        guard let id = selectedAyahID else { return }
+        if bookmarks.contains(id) {
+            bookmarks.remove(id)
+        } else {
+            bookmarks.insert(id)
+        }
+        UserDefaults.standard.set(Array(bookmarks), forKey: bookmarksKey)
+    }
+
+    /// يروح لصفحة الآية (من نتائج البحث)
+    func goTo(_ ayahID: String) {
+        if let page = pageOfAyah[ayahID] {
+            currentPage = page
+        }
+        isSearchPresented = false
+    }
+
+    // MARK: - البحث
+
+    enum SearchScope { case all, currentSurah }
+
+    /// سورة الصفحة الحالية
+    var currentSurahNumber: Int? {
+        guard let number = currentPage, number >= 1, number <= pages.count else { return nil }
+        return pages[number - 1].lines.first(where: { $0.kind == .text })?.sura
+    }
+
+    /// الآيات اللي فيها الكلمة (أول ١٠٠ نتيجة + العدد الكامل)
+    func searchAyahs(_ query: String, scope: SearchScope) -> (results: [Ayah], total: Int) {
+        let q = Self.normalize(query).trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2 else { return ([], 0) }
+        let surah = scope == .currentSurah ? currentSurahNumber : nil
+        let matches = allAyahs.filter { ayah in
+            (surah == nil || ayah.sura == surah) && ayah.searchText.contains(q)
+        }
+        return (Array(matches.prefix(100)), matches.count)
+    }
+
+    /// السور اللي اسمها فيه الكلمة ("البقرة" أو "سورة البقرة")
+    func searchSurahs(_ query: String) -> [Surah] {
+        var q = Self.normalize(query).trimmingCharacters(in: .whitespaces)
+        if q.hasPrefix("سوره ") { q = String(q.dropFirst(5)) }
+        guard q.count >= 2 else { return [] }
+        return surahs.filter { Self.normalize($0.name).contains(q) }
+    }
+
+    /// يروح لأول صفحة في السورة
+    func goToSurah(_ number: Int) {
+        goTo("\(number):1")
+    }
+
+    /// يشيل التشكيل ويوحد الحروف (أ إ آ ٱ ← ا، ى ← ي، ة ← ه)
+    nonisolated static func normalize(_ text: String) -> String {
+        String(text.compactMap { char -> Character? in
+            let n = normalizeChar(char)
+            return n.unicodeScalars.allSatisfy(isDiacritic) ? nil : n
+        })
+    }
+
+    /// نفس التوحيد بس حرف بحرف (عشان نلون الكلمة في النتائج)
+    nonisolated static func normalizeChar(_ char: Character) -> Character {
+        let base = char.unicodeScalars.filter { !isDiacritic($0) }
+        guard let first = base.first else { return char }
+        switch first {
+        case "أ", "إ", "آ", "ٱ": return "ا"
+        case "ى": return "ي"
+        case "ة": return "ه"
+        default: return Character(first)
+        }
+    }
+
+    nonisolated private static func isDiacritic(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x064B...0x065F, 0x0670, 0x0640, 0x06D6...0x06ED: return true
+        default: return false
+        }
+    }
+
+    // MARK: - قراءة الملفات
+
+    private func loadQuran() {
+        guard
+            let hafsURL = Bundle.main.url(forResource: "quran-hafs", withExtension: "txt"),
+            let linesURL = Bundle.main.url(forResource: "quran-lines", withExtension: "txt"),
+            let simpleURL = Bundle.main.url(forResource: "quran-simple", withExtension: "txt"),
+            let dataURL = Bundle.main.url(forResource: "quran-data", withExtension: "xml"),
+            let hafsText = try? String(contentsOf: hafsURL, encoding: .utf8),
+            let linesText = try? String(contentsOf: linesURL, encoding: .utf8),
+            let simpleFile = try? String(contentsOf: simpleURL, encoding: .utf8),
+            let data = try? String(contentsOf: dataURL, encoding: .utf8)
+        else {
+            print("⚠️ ما لقيت ملفات القرآن في Resources")
+            return
+        }
+
+        // ١. السور
+        surahs = Self.matches(#"<sura index="(\d+)" ayas="(\d+)" start="(\d+)" name="([^"]+)""#, in: data)
+            .compactMap { row in
+                guard let n = Int(row[0]), let count = Int(row[1]), let start = Int(row[2]) else { return nil }
+                return Surah(number: n, name: row[3], ayahCount: count, startIndex: start)
+            }
+
+        // ٢. الآيات (النص العثماني للعرض، والإملائي للبحث)
+        let hafs = Self.parseLines(hafsText)
+        let simple = Self.parseLines(simpleFile)
+        var ayahs: [Ayah] = []
+        var ayahByID: [String: Ayah] = [:]
+        ayahs.reserveCapacity(6236)
+        for surah in surahs {
+            for number in 1...surah.ayahCount {
+                let id = "\(surah.number):\(number)"
+                var c = Self.kasraUnderLetter(simple[id] ?? "")
+                // Tanzil يحط البسملة داخل الآية الأولى، نشيلها من نص البحث
+                if number == 1 && surah.number != 1 && surah.number != 9 {
+                    c = Self.dropBismillah(c)
+                }
+                let ayah = Ayah(sura: surah.number, number: number, text: hafs[id] ?? "",
+                                simpleText: c, searchText: Self.normalize(c))
+                ayahs.append(ayah)
+                ayahByID[id] = ayah
+            }
+        }
+        allAyahs = ayahs
+
+        // ٣. الأجزاء
+        let juzStarts = Self.matches(#"<juz index="(\d+)" sura="(\d+)" aya="(\d+)""#, in: data)
+            .compactMap { row -> Int? in
+                guard let s = Int(row[1]), let a = Int(row[2]), let surah = surah(s) else { return nil }
+                return surah.startIndex + a - 1
+            }
+
+        // ٤. الصفحات وأسطرها (من نص مجمع الملك فهد)
+        var linesByPage: [Int: [MushafLine]] = [:]
+        for raw in linesText.split(whereSeparator: \.isNewline) {
+            let parts = raw.split(separator: "|", maxSplits: 6, omittingEmptySubsequences: false)
+            guard parts.count == 7,
+                  let page = Int(parts[0]), let number = Int(parts[1]),
+                  let kind = MushafLine.Kind(rawValue: String(parts[2])),
+                  let sura = Int(parts[3]), let startAya = Int(parts[4]) else { continue }
+            let text = String(parts[6])
+            let segments = kind == .text ? Self.segments(in: text, sura: sura, startAya: startAya) : []
+            linesByPage[page, default: []].append(
+                MushafLine(page: page, number: number, kind: kind, sura: sura, text: text,
+                           centered: parts[5] == "1", segments: segments)
+            )
+        }
+
+        var builtPages: [Page] = []
+        var map: [String: Int] = [:]
+        for number in linesByPage.keys.sorted() {
+            let lines = linesByPage[number] ?? []
+            var ids: [String] = []
+            for line in lines {
+                for segment in line.segments where ids.last != segment.ayahID {
+                    ids.append(segment.ayahID)
+                    if map[segment.ayahID] == nil { map[segment.ayahID] = number }
+                }
+            }
+            let pageAyahs = ids.compactMap { ayahByID[$0] }
+            let first = pageAyahs.first.flatMap { ayah in surah(ayah.sura).map { $0.startIndex + ayah.number - 1 } } ?? 0
+            let juz = (juzStarts.lastIndex { $0 <= first } ?? 0) + 1
+            builtPages.append(Page(number: number, lines: lines, ayahs: pageAyahs, juz: juz))
+        }
+        pages = builtPages
+        pageOfAyah = map
+
+        if pages.count != 604 || ayahs.count != 6236 {
+            print("⚠️ عدد الصفحات أو الآيات غلط: \(pages.count) / \(ayahs.count)")
+        }
+    }
+
+    /// يقسم السطر لأجزاء آيات: كل علامة ۝ رقم تنهي آية، واللي بعدها الآية اللي بعدها
+    private static func segments(in text: String, sura: Int, startAya: Int) -> [MushafLine.Segment] {
+        let ns = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: "\u{06DD}[\u{0660}-\u{0669}]+") else { return [] }
+        var result: [MushafLine.Segment] = []
+        var cursor = 0
+        var aya = startAya
+
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let textRange = trimmed(NSRange(location: cursor, length: match.range.location - cursor), in: ns)
+            let start = textRange.length > 0 ? textRange.location : match.range.location
+            result.append(MushafLine.Segment(
+                ayahID: "\(sura):\(aya)",
+                textRange: textRange,
+                fullRange: NSRange(location: start, length: NSMaxRange(match.range) - start)
+            ))
+            aya = arabicNumber(ns.substring(with: match.range)) + 1
+            cursor = NSMaxRange(match.range)
+        }
+
+        let rest = trimmed(NSRange(location: cursor, length: ns.length - cursor), in: ns)
+        if rest.length > 0 {
+            result.append(MushafLine.Segment(ayahID: "\(sura):\(aya)", textRange: rest, fullRange: rest))
+        }
+        return result
+    }
+
+    private static func trimmed(_ range: NSRange, in ns: NSString) -> NSRange {
+        var start = range.location
+        var end = NSMaxRange(range)
+        let spaces: Set<unichar> = [0x20, 0xA0]
+        while start < end, spaces.contains(ns.character(at: start)) { start += 1 }
+        while end > start, spaces.contains(ns.character(at: end - 1)) { end -= 1 }
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// "۝١٤" ← 14
+    private static func arabicNumber(_ text: String) -> Int {
+        var value = 0
+        for scalar in text.unicodeScalars where (0x0660...0x0669).contains(scalar.value) {
+            value = value * 10 + Int(scalar.value - 0x0660)
+        }
+        return value
+    }
+
+    /// خط مقروء: الكسرة مع الشدة تنزل تحت الحرف بدل ما تصغر داخل الشدة
+    /// (حرف مخفي CGJ بين الكسرة والشدة، مثل التجربة اللي اعتمدناها)
+    private static func kasraUnderLetter(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{0651}\u{0650}", with: "\u{0650}\u{034F}\u{0651}", options: .literal)
+            .replacingOccurrences(of: "\u{0650}\u{0651}", with: "\u{0650}\u{034F}\u{0651}", options: .literal)
+    }
+
+    /// يقرأ سطور الملف: "سورة|آية|نص" ويرجعها حسب "سورة:آية"
+    private static func parseLines(_ text: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for raw in text.split(whereSeparator: \.isNewline) {
+            // نشيل الرمز المخفي (BOM) اللي يكون أحياناً في أول الملف
+            let line = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0 != "\u{FEFF}" }))
+            guard !line.hasPrefix("#") else { continue }
+            let parts = line.split(separator: "|", maxSplits: 2)
+            guard parts.count == 3, let s = Int(parts[0]), let a = Int(parts[1]) else { continue }
+            result["\(s):\(a)"] = String(parts[2])
+        }
+        return result
+    }
+
+    /// يشيل أول ٤ كلمات إذا كانت البسملة
+    private static func dropBismillah(_ text: String) -> String {
+        let words = text.split(separator: " ")
+        guard words.count > 4,
+              normalize(words.prefix(4).joined(separator: " ")) == "بسم الله الرحمن الرحيم"
+        else { return text }
+        return words.dropFirst(4).joined(separator: " ")
+    }
+
+    private static func matches(_ pattern: String, in text: String) -> [[String]] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { match in
+            (1..<match.numberOfRanges).map { ns.substring(with: match.range(at: $0)) }
+        }
+    }
+}
