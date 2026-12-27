@@ -54,8 +54,8 @@ struct RootView: View {
                 Group {
                     switch selection {
                     case .index:
-                        ContentView()
-                    case .quran:
+                        IndexView()
+                            .environment(\.layoutDirection, .rightToLeft)                    case .quran:
                         MushafView(viewModel: mushaf)
                     case .bookmarks:
                         BookmarksView()
