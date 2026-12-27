@@ -27,10 +27,17 @@ enum AppTab: String, CaseIterable, Hashable {
     }
 }
 
+/// أي شاشة داخل RootView تقدر تفتح الإعدادات من خلاله
+@Observable
+final class SettingsRouter {
+    var isShowingSettings = false
+}
+
 struct RootView: View {
 
     @State private var selection: AppTab = .quran
     @State private var mushaf = MushafViewModel()
+    @State private var router = SettingsRouter()
 
     /// الشريط يختفي مع الضغط على صفحة المصحف بس
     private var showsBar: Bool {
@@ -40,43 +47,74 @@ struct RootView: View {
     var body: some View {
         @Bindable var audio = mushaf.audio
 
-        ZStack(alignment: .bottom) {
+        ZStack {
 
-            Group {
-                switch selection {
-                case .index:
-                    ContentView()
-                case .quran:
-                    MushafView(viewModel: mushaf)
-                case .bookmarks:
-                    ContentView()
+            ZStack(alignment: .bottom) {
+
+                Group {
+                    switch selection {
+                    case .index:
+                        ContentView()
+                    case .quran:
+                        MushafView(viewModel: mushaf)
+                    case .bookmarks:
+                        BookmarksView()
+                    }
                 }
+
+                VStack(spacing: 10) {
+                    // شريط القارئ: يبقى ظاهر حتى لو اختفت البارات
+                    if audio.isActive {
+                        PlayerBar(audio: audio)
+                            .padding(.horizontal, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    if showsBar {
+                        TabBar(selection: $selection)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .padding(.bottom, 8)
+            }
+            .animation(.smooth, value: showsBar)
+            .animation(.smooth, value: audio.isActive)
+            .environment(\.layoutDirection, .rightToLeft)
+            .sheet(isPresented: $audio.isReciterPickerPresented) {
+                ReciterPicker(audio: audio)
+                    .presentationDetents([.medium, .large])
+                    .presentationBackground(Color("Primary"))
+                    .environment(\.layoutDirection, .rightToLeft)
             }
 
-            VStack(spacing: 10) {
-                // شريط القارئ: يبقى ظاهر حتى لو اختفت البارات
-                if audio.isActive {
-                    PlayerBar(audio: audio)
-                        .padding(.horizontal, 16)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
-                if showsBar {
-                    TabBar(selection: $selection)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+            if router.isShowingSettings {
+                settingsScreen
+                    .environment(\.layoutDirection, .rightToLeft)
+                    // trailing هنا = اليمين لأن الحاوية leftToRight
+                    .transition(.move(edge: .trailing))
+                    .zIndex(1)
             }
-            .padding(.bottom, 8)
         }
-        .animation(.smooth, value: showsBar)
-        .animation(.smooth, value: audio.isActive)
-        .environment(\.layoutDirection, .rightToLeft)
-        .sheet(isPresented: $audio.isReciterPickerPresented) {
-            ReciterPicker(audio: audio)
-                .presentationDetents([.medium, .large])
-                .presentationBackground(Color("Primary"))
-                .environment(\.layoutDirection, .rightToLeft)
+        .animation(.smooth, value: router.isShowingSettings)
+        .environment(router)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var settingsScreen: some View {
+
+        NavigationStack {
+            BaynSettingsView(
+                initialState: BaynSettingsState(
+                    fontSize: 25,
+                    fontStyle: .uthmani,
+                    lineGuide: .fullLine,
+                    appearance: .light
+                ),
+                onBack: { router.isShowingSettings = false }
+            )
+            .toolbar(.hidden, for: .navigationBar)
         }
+        .background(Color(.systemBackground))
     }
 }
 
