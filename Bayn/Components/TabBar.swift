@@ -57,8 +57,8 @@ struct RootView: View {
                         ContentView()
                     case .quran:
                         MushafView(viewModel: mushaf)
-                    case .bookmarks:
-                        BookmarksView()
+                        case .bookmarks:
+                            BookmarksView(viewModel: mushaf, onOpen: { selection = .quran })
                     }
                 }
 
