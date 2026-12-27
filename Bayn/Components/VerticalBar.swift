@@ -20,6 +20,9 @@ struct VerticalBar: View {
 
     private let highlightColor = Color.accent
 
+    /// يفتح صفحة الإعدادات (التنقل نفسه في RootView)
+    @Environment(SettingsRouter.self) private var router: SettingsRouter?
+
     var body: some View {
 
         VStack(spacing: 4) {
@@ -30,8 +33,12 @@ struct VerticalBar: View {
                 let isDisabled = tool == .bookmark && !isBookmarkEnabled
 
                 Button {
-                    withAnimation(.smooth) {
-                        onTap(tool)
+                    if tool == .settings {
+                        router?.isShowingSettings = true
+                    } else {
+                        withAnimation(.smooth) {
+                            onTap(tool)
+                        }
                     }
                 } label: {
                     Image(systemName: iconName(for: tool, isOn: isOn))
