@@ -184,6 +184,7 @@ struct BaynSettingsView: View {
 			}
 		}
 		.frame(maxWidth: .infinity)
+        .navigationBarBackButtonHidden(true)
 	}
 
 	private var fontSizeCard: some View {

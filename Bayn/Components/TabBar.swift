@@ -27,10 +27,17 @@ enum AppTab: String, CaseIterable, Hashable {
     }
 }
 
+/// أي شاشة داخل RootView تقدر تفتح الإعدادات من خلاله
+@Observable
+final class SettingsRouter {
+    var isShowingSettings = false
+}
+
 struct RootView: View {
 
     @State private var selection: AppTab = .quran
     @State private var mushaf = MushafViewModel()
+    @State private var router = SettingsRouter()
 
     /// الشريط يختفي مع الضغط على صفحة المصحف بس
     private var showsBar: Bool {
@@ -39,27 +46,58 @@ struct RootView: View {
 
     var body: some View {
 
-        ZStack(alignment: .bottom) {
+        ZStack {
 
-            Group {
-                switch selection {
-                case .index:
-                    ContentView()
-                case .quran:
-                    MushafView(viewModel: mushaf)
-                case .bookmarks:
-                    ContentView()
+            ZStack(alignment: .bottom) {
+
+                Group {
+                    switch selection {
+                    case .index:
+                        ContentView()
+                    case .quran:
+                        MushafView(viewModel: mushaf)
+                    case .bookmarks:
+                        BookmarksView()
+                    }
+                }
+
+                if showsBar {
+                    TabBar(selection: $selection)
+                        .padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .animation(.smooth, value: showsBar)
+            .environment(\.layoutDirection, .rightToLeft)
 
-            if showsBar {
-                TabBar(selection: $selection)
-                    .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            if router.isShowingSettings {
+                settingsScreen
+                    .environment(\.layoutDirection, .rightToLeft)
+                    // trailing هنا = اليمين لأن الحاوية leftToRight
+                    .transition(.move(edge: .trailing))
+                    .zIndex(1)
             }
         }
-        .animation(.smooth, value: showsBar)
-        .environment(\.layoutDirection, .rightToLeft)
+        .animation(.smooth, value: router.isShowingSettings)
+        .environment(router)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var settingsScreen: some View {
+
+        NavigationStack {
+            BaynSettingsView(
+                initialState: BaynSettingsState(
+                    fontSize: 25,
+                    fontStyle: .uthmani,
+                    lineGuide: .fullLine,
+                    appearance: .light
+                ),
+                onBack: { router.isShowingSettings = false }
+            )
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .background(Color(.systemBackground))
     }
 }
 
