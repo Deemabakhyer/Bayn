@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>thmanyah-sans-Regular.otf</string>
@@ -11,7 +15,6 @@
 		<string>thmanyah-sans-Black.otf</string>
 		<string>KFGQPC Hafs V30.ttf</string>
 		<string>maqroo-regular-file.ttf</string>
-		<string>thmanyah-sans-Regular.otf</string>
 	</array>
 </dict>
 </plist>

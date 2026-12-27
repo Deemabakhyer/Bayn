@@ -45,6 +45,7 @@ struct RootView: View {
     }
 
     var body: some View {
+        @Bindable var audio = mushaf.audio
 
         ZStack {
 
@@ -61,14 +62,30 @@ struct RootView: View {
                     }
                 }
 
-                if showsBar {
-                    TabBar(selection: $selection)
-                        .padding(.bottom, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                VStack(spacing: 10) {
+                    // شريط القارئ: يبقى ظاهر حتى لو اختفت البارات
+                    if audio.isActive {
+                        PlayerBar(audio: audio)
+                            .padding(.horizontal, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    if showsBar {
+                        TabBar(selection: $selection)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
+                .padding(.bottom, 8)
             }
             .animation(.smooth, value: showsBar)
+            .animation(.smooth, value: audio.isActive)
             .environment(\.layoutDirection, .rightToLeft)
+            .sheet(isPresented: $audio.isReciterPickerPresented) {
+                ReciterPicker(audio: audio)
+                    .presentationDetents([.medium, .large])
+                    .presentationBackground(Color("Primary"))
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
 
             if router.isShowingSettings {
                 settingsScreen

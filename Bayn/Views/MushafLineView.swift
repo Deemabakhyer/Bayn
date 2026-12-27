@@ -50,6 +50,9 @@ struct MushafLineView: UIViewRepresentable {
     let textColorName: String
     let hiddenIDs: Set<String>
     let highlightedIDs: Set<String>
+    /// الكلمة اللي ينطقها القارئ الحين
+    let spokenAyahID: String?
+    let spokenWords: Range<Int>?
 
     /// المسطرة شغالة: السحب لفوق وتحت ينقلها
     let rulerDragEnabled: Bool
@@ -75,6 +78,8 @@ struct MushafLineView: UIViewRepresentable {
         view.textColorName = textColorName
         view.hiddenIDs = hiddenIDs
         view.highlightedIDs = highlightedIDs
+        view.spokenAyahID = spokenAyahID
+        view.spokenWords = spokenWords
         view.onTap = onTap
         view.onLongPress = onLongPress
         view.rulerDragEnabled = rulerDragEnabled
@@ -92,6 +97,8 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
     var textColorName = "Font"
     var hiddenIDs: Set<String> = []
     var highlightedIDs: Set<String> = []
+    var spokenAyahID: String?
+    var spokenWords: Range<Int>?
     var onTap: ((String?) -> Void)?
     var onLongPress: ((String) -> Void)?
     var rulerDragEnabled = false
@@ -122,6 +129,7 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
         let textColor = (UIColor(named: textColorName) ?? .label).resolvedColor(with: traits)
         let accent = (UIColor(named: "Accent") ?? .systemPurple).resolvedColor(with: traits)
         let secondary = (UIColor(named: "Secondary") ?? .systemGray5).resolvedColor(with: traits)
+        let highlight = (UIColor(named: "Highlight") ?? .systemPurple).resolvedColor(with: traits)
 
         // النص (والآيات المخفية بلون شفاف)
         let text = NSMutableAttributedString(attributedString:
@@ -158,6 +166,23 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
             let r = segmentRect(for: segment.fullRange, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
             accent.withAlphaComponent(0.2).setFill()
             UIBezierPath(roundedRect: r, cornerRadius: 6).fill()
+        }
+
+        // الكلمة اللي ينطقها القارئ
+        if let id = spokenAyahID, let words = spokenWords, !hiddenIDs.contains(id) {
+            let ns = line.text as NSString
+            for segment in line.segments where segment.ayahID == id {
+                let from = max(words.lowerBound, segment.firstWord) - segment.firstWord
+                let to = min(words.upperBound, segment.firstWord + segment.wordCount) - segment.firstWord
+                guard from < to else { continue }
+                let ranges = MushafLine.wordRanges(in: segment.textRange, of: ns)
+                guard to <= ranges.count else { continue }
+                let start = ranges[from].location
+                let range = NSRange(location: start, length: NSMaxRange(ranges[to - 1]) - start)
+                let r = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
+                highlight.withAlphaComponent(0.35).setFill()
+                UIBezierPath(roundedRect: r, cornerRadius: 8).fill()
+            }
         }
 
         // غطاء العين: لكل آية غطاء لحالها، والعلامة ۝ تبقى ظاهرة
