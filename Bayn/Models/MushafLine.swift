@@ -19,6 +19,24 @@ struct MushafLine: Identifiable, Hashable {
         let ayahID: String
         let textRange: NSRange   // نص الآية بدون علامة النهاية
         let fullRange: NSRange   // مع علامة النهاية ۝ إذا كانت في هذا السطر
+        let firstWord: Int       // رقم أول كلمة من الآية في هذا السطر (من صفر)، عشان تتبع القارئ
+        let wordCount: Int
+    }
+
+    /// مكان كل كلمة داخل جزء من النص (الكلمات بينها مسافات)
+    static func wordRanges(in range: NSRange, of text: NSString) -> [NSRange] {
+        var result: [NSRange] = []
+        var start: Int?
+        for i in range.location..<NSMaxRange(range) {
+            let c = text.character(at: i)
+            if c == 0x20 || c == 0xA0 {
+                if let s = start { result.append(NSRange(location: s, length: i - s)); start = nil }
+            } else if start == nil {
+                start = i
+            }
+        }
+        if let s = start { result.append(NSRange(location: s, length: NSMaxRange(range) - s)) }
+        return result
     }
 
     let page: Int

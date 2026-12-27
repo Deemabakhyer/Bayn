@@ -97,6 +97,8 @@ struct PageView: View {
                     textColorName: darkCard ? "Primary" : "Font",
                     hiddenIDs: viewModel.hiddenIDs(on: page),
                     highlightedIDs: highlighted,
+                    spokenAyahID: viewModel.audio.currentAyahID,
+                    spokenWords: viewModel.audio.currentWords,
                     rulerDragEnabled: viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
                     slotHeight: viewModel.lineHeight,
                     onTap: { ayahID in tap(line: index, ayahID: ayahID) },

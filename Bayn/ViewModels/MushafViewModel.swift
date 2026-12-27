@@ -14,6 +14,11 @@ final class MushafViewModel {
     private(set) var pages: [Page] = []
     private var allAyahs: [Ayah] = []
     private var pageOfAyah: [String: Int] = [:]
+    /// كل آية: في أي صفحة تبدأ كل مجموعة من كلماتها (عشان نقلب الصفحة مع القارئ)
+    private var wordPages: [String: [(page: Int, firstWord: Int)]] = [:]
+
+    /// القارئ
+    let audio = AudioPlayerViewModel()
 
     // MARK: - حالة الشاشة
     var currentPage: Int? = 1
@@ -42,6 +47,8 @@ final class MushafViewModel {
     init() {
         bookmarks = Set(UserDefaults.standard.stringArray(forKey: bookmarksKey) ?? [])
         loadQuran()
+        audio.ayahCount = { [weak self] in self?.surah($0)?.ayahCount ?? 0 }
+        audio.surahName = { [weak self] in self?.surah($0)?.name ?? "" }
     }
 
     // MARK: - أسئلة الشاشة
@@ -130,8 +137,10 @@ final class MushafViewModel {
                 activeTools.remove(tool == .ruler ? .focus : .ruler)
                 activeTools.insert(tool)
             }
-        case .listen, .record:
-            // يشتغلون بعد ربط القارئ والمودل
+        case .listen:
+            if audio.isActive { audio.stop() } else { startListening() }
+        case .record:
+            // يشتغل بعد ربط المودل
             break
         case .bookmark:
             toggleBookmark()
@@ -150,6 +159,32 @@ final class MushafViewModel {
             bookmarks.insert(id)
         }
         UserDefaults.standard.set(Array(bookmarks), forKey: bookmarksKey)
+    }
+
+    // MARK: - القارئ
+
+    /// الأدوات اللي تطلع مفعلة في السايد بار (السماعة مفعلة وقت القراءة)
+    var displayedTools: Set<ReadingTool> {
+        audio.isActive ? activeTools.union([.listen]) : activeTools
+    }
+
+    /// يبدأ من الآية المحددة، وإذا ما فيه، من أول آية تبدأ في الصفحة
+    private func startListening() {
+        var id = selectedAyahID
+        if id == nil, let number = currentPage, number >= 1, number <= pages.count {
+            let page = pages[number - 1]
+            id = page.ayahs.first { pageOfAyah[$0.id] == number }?.id ?? page.ayahs.first?.id
+        }
+        guard let id, let start = AudioPlayerViewModel.split(id) else { return }
+        audio.play(sura: start.sura, ayah: start.ayah)
+    }
+
+    /// يقلب الصفحة لمكان الكلمة اللي يقرأها القارئ
+    func followReciter() {
+        guard let id = audio.currentAyahID, let parts = wordPages[id] else { return }
+        let word = audio.currentWords?.lowerBound ?? 0
+        let page = parts.last { $0.firstWord <= word }?.page ?? parts[0].page
+        if currentPage != page { currentPage = page }
     }
 
     /// يروح لصفحة الآية (من نتائج البحث)
@@ -276,6 +311,8 @@ final class MushafViewModel {
 
         // ٤. الصفحات وأسطرها (من نص مجمع الملك فهد)
         var linesByPage: [Int: [MushafLine]] = [:]
+        var wordsSoFar: [String: Int] = [:]
+        var wordMap: [String: [(page: Int, firstWord: Int)]] = [:]
         for raw in linesText.split(whereSeparator: \.isNewline) {
             let parts = raw.split(separator: "|", maxSplits: 6, omittingEmptySubsequences: false)
             guard parts.count == 7,
@@ -283,7 +320,10 @@ final class MushafViewModel {
                   let kind = MushafLine.Kind(rawValue: String(parts[2])),
                   let sura = Int(parts[3]), let startAya = Int(parts[4]) else { continue }
             let text = String(parts[6])
-            let segments = kind == .text ? Self.segments(in: text, sura: sura, startAya: startAya) : []
+            let segments = kind == .text ? Self.segments(in: text, sura: sura, startAya: startAya, wordsSoFar: &wordsSoFar) : []
+            for segment in segments where segment.wordCount > 0 && wordMap[segment.ayahID]?.last?.page != page {
+                wordMap[segment.ayahID, default: []].append((page, segment.firstWord))
+            }
             linesByPage[page, default: []].append(
                 MushafLine(page: page, number: number, kind: kind, sura: sura, text: text,
                            centered: parts[5] == "1", segments: segments)
@@ -308,6 +348,7 @@ final class MushafViewModel {
         }
         pages = builtPages
         pageOfAyah = map
+        wordPages = wordMap
 
         if pages.count != 604 || ayahs.count != 6236 {
             print("⚠️ عدد الصفحات أو الآيات غلط: \(pages.count) / \(ayahs.count)")
@@ -315,7 +356,8 @@ final class MushafViewModel {
     }
 
     /// يقسم السطر لأجزاء آيات: كل علامة ۝ رقم تنهي آية، واللي بعدها الآية اللي بعدها
-    private static func segments(in text: String, sura: Int, startAya: Int) -> [MushafLine.Segment] {
+    private static func segments(in text: String, sura: Int, startAya: Int,
+                                 wordsSoFar: inout [String: Int]) -> [MushafLine.Segment] {
         let ns = text as NSString
         guard let regex = try? NSRegularExpression(pattern: "\u{06DD}[\u{0660}-\u{0669}]+") else { return [] }
         var result: [MushafLine.Segment] = []
@@ -325,18 +367,27 @@ final class MushafViewModel {
         for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
             let textRange = trimmed(NSRange(location: cursor, length: match.range.location - cursor), in: ns)
             let start = textRange.length > 0 ? textRange.location : match.range.location
+            let id = "\(sura):\(aya)"
+            let count = MushafLine.wordRanges(in: textRange, of: ns).count
             result.append(MushafLine.Segment(
-                ayahID: "\(sura):\(aya)",
+                ayahID: id,
                 textRange: textRange,
-                fullRange: NSRange(location: start, length: NSMaxRange(match.range) - start)
+                fullRange: NSRange(location: start, length: NSMaxRange(match.range) - start),
+                firstWord: wordsSoFar[id, default: 0],
+                wordCount: count
             ))
+            wordsSoFar[id, default: 0] += count
             aya = arabicNumber(ns.substring(with: match.range)) + 1
             cursor = NSMaxRange(match.range)
         }
 
         let rest = trimmed(NSRange(location: cursor, length: ns.length - cursor), in: ns)
         if rest.length > 0 {
-            result.append(MushafLine.Segment(ayahID: "\(sura):\(aya)", textRange: rest, fullRange: rest))
+            let id = "\(sura):\(aya)"
+            let count = MushafLine.wordRanges(in: rest, of: ns).count
+            result.append(MushafLine.Segment(ayahID: id, textRange: rest, fullRange: rest,
+                                             firstWord: wordsSoFar[id, default: 0], wordCount: count))
+            wordsSoFar[id, default: 0] += count
         }
         return result
     }

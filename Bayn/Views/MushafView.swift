@@ -34,7 +34,7 @@ struct MushafView: View {
                 // السايد بار (فوق النص)
                 if viewModel.barsVisible {
                     VerticalBar(
-                        activeTools: viewModel.activeTools,
+                        activeTools: viewModel.displayedTools,
                         isBookmarkEnabled: viewModel.selectedAyahID != nil,
                         isBookmarked: viewModel.isSelectedBookmarked,
                         onTap: { tool in viewModel.tapTool(tool) }
@@ -57,6 +57,10 @@ struct MushafView: View {
         .onChange(of: viewModel.currentPage) {
             viewModel.clearSelection()
         }
+        // القارئ: الصفحة تمشي مع الكلمة اللي يقرأها
+        .onChange(of: viewModel.audio.currentAyahID) { viewModel.followReciter() }
+        .onChange(of: viewModel.audio.currentWords) { viewModel.followReciter() }
+        .onAppear { viewModel.followReciter() }
     }
 }
 
