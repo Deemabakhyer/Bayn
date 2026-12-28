@@ -1,17 +1,34 @@
 import SwiftUI
 
+// MARK: - Shared Keys
+
+private enum BaynStorageKeys {
+	static let appearance = "bayn.appearance"
+	static let showTashkeel = "bayn.showTashkeel"
+	static let fontStyle = "bayn.fontStyle"
+}
+
 // MARK: - Fonts & Text Sources
 
 private enum QuranTextSource {
 	static let uthmaniLines: [String] = loadLines(named: "quran-uthmani")
+	static let simpleLines: [String] = loadLines(named: "quran-simple")
 	static let simpleCleanLines: [String] = loadLines(named: "quran-simple-clean")
 
 	static func previewText(
 		fallback: String,
 		showTashkeel: Bool,
+		fontStyle: QuranFontStyle = .uthmani,
 		index: Int = 0
 	) -> String {
-		let source = showTashkeel ? uthmaniLines : simpleCleanLines
+		let source: [String]
+		if !showTashkeel {
+			source = simpleCleanLines
+		} else if fontStyle == .readable {
+			source = simpleLines
+		} else {
+			source = uthmaniLines
+		}
 		if source.indices.contains(index) {
 			return source[index]
 		}
@@ -44,6 +61,10 @@ struct BaynSettingsView: View {
 	@State private var viewModel: BaynSettingsViewModel
 	var onBack: (() -> Void)?
 
+	@AppStorage(BaynStorageKeys.appearance) private var storedAppearanceRaw: String = AppearanceMode.dark.rawValue
+	@AppStorage(BaynStorageKeys.showTashkeel) private var storedShowTashkeel: Bool = true
+	@AppStorage(BaynStorageKeys.fontStyle) private var storedFontStyleRaw: String = QuranFontStyle.uthmani.rawValue
+
 	@State private var uthmaniPreviewHeight: CGFloat?
 	@State private var maqrooCompensation: CGFloat = 1.0
 	@State private var fontSizeDraft: String = ""
@@ -75,6 +96,38 @@ struct BaynSettingsView: View {
 	private var selectedSegmentText: Color { isDark ? .Parchment : .Moss }
 	private var unselectedSegmentText: Color { isDark ? .Moss : .Moss.opacity(0.55) }
 
+	private var fontStyleBinding: Binding<QuranFontStyle> {
+		Binding(
+			get: { viewModel.state.fontStyle },
+			set: { newValue in
+				viewModel.state.fontStyle = newValue
+				storedFontStyleRaw = newValue.rawValue
+				maqrooCompensation = 1.0
+				uthmaniPreviewHeight = nil
+			}
+		)
+	}
+
+	private var appearanceBinding: Binding<AppearanceMode> {
+		Binding(
+			get: { viewModel.state.appearance },
+			set: { newValue in
+				viewModel.state.appearance = newValue
+				storedAppearanceRaw = newValue.rawValue
+			}
+		)
+	}
+
+	private var showTashkeelBinding: Binding<Bool> {
+		Binding(
+			get: { viewModel.state.showTashkeel },
+			set: { newValue in
+				viewModel.state.showTashkeel = newValue
+				storedShowTashkeel = newValue
+			}
+		)
+	}
+
 	var body: some View {
 		ZStack(alignment: .top) {
 			backgroundLayer
@@ -89,7 +142,7 @@ struct BaynSettingsView: View {
 					segmentedCard(
 						title: "الخط",
 						options: QuranFontStyle.allCases,
-						selection: $viewModel.state.fontStyle,
+						selection: fontStyleBinding,
 						label: \.title
 					)
 					sliderCard(
@@ -115,7 +168,7 @@ struct BaynSettingsView: View {
 					segmentedCard(
 						title: "الوضع",
 						options: AppearanceMode.allCases,
-						selection: $viewModel.state.appearance,
+						selection: appearanceBinding,
 						label: \.title
 					)
 				}
@@ -125,7 +178,20 @@ struct BaynSettingsView: View {
 		}
 		.environment(\.layoutDirection, .leftToRight)
 		.environment(\.locale, Locale(identifier: "ar"))
-		.preferredColorScheme(viewModel.preferredColorScheme)
+		.preferredColorScheme(isDark ? .dark : .light)
+		.onAppear {
+			if let mode = AppearanceMode(rawValue: storedAppearanceRaw) {
+				viewModel.state.appearance = mode
+			} else {
+				storedAppearanceRaw = viewModel.state.appearance.rawValue
+			}
+			if let style = QuranFontStyle(rawValue: storedFontStyleRaw) {
+				viewModel.state.fontStyle = style
+			} else {
+				storedFontStyleRaw = viewModel.state.fontStyle.rawValue
+			}
+			viewModel.state.showTashkeel = storedShowTashkeel
+		}
 		.toolbar {
 			ToolbarItemGroup(placement: .keyboard) {
 				Spacer()
@@ -184,7 +250,7 @@ struct BaynSettingsView: View {
 			}
 		}
 		.frame(maxWidth: .infinity)
-        .navigationBarBackButtonHidden(true)
+		.navigationBarBackButtonHidden(true)
 	}
 
 	private var fontSizeCard: some View {
@@ -286,7 +352,7 @@ struct BaynSettingsView: View {
 				.background(primaryText.opacity(0.18))
 
 			HStack {
-				Toggle("", isOn: $viewModel.state.showTashkeel)
+				Toggle("", isOn: showTashkeelBinding)
 					.labelsHidden()
 					.tint(accent)
 
@@ -316,7 +382,8 @@ struct BaynSettingsView: View {
 	private var formattedPreviewText: String {
 		let base = QuranTextSource.previewText(
 			fallback: viewModel.previewText,
-			showTashkeel: viewModel.state.showTashkeel
+			showTashkeel: viewModel.state.showTashkeel,
+			fontStyle: viewModel.state.fontStyle
 		)
 
 		let step = max(0, Int(viewModel.state.wordSpacing.rounded()))
