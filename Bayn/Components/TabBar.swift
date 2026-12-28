@@ -60,8 +60,8 @@ struct RootView: View {
                         .environment(\.layoutDirection, .rightToLeft)
                     case .quran:
                         MushafView(viewModel: mushaf)
-                    case .bookmarks:
-                        BookmarksView()
+                        case .bookmarks:
+                            BookmarksView(viewModel: mushaf, onOpen: { selection = .quran })
                     }
                 }
 
