@@ -8,29 +8,37 @@
 import Foundation
 
 /// كرت "أكمل من حيث توقفت"
-struct ContinueReading {
+struct ContinueReading: Equatable {
     let surah: Surah
-    let ayah: Int        // الآية اللي وقف عندها
+    let ayah: Int        // أول آية في الصفحة اللي وقفت عندها
+    let page: Int
 
     var title: String { "سورة \(surah.name)" }
     var progress: String { "الآية \(ayah.arabicDigits) من \(surah.ayahCount.arabicDigits)" }
 }
 
-/// بيانات مؤقتة للواجهة (Front end فقط)
+/// يحفظ آخر صفحة قرأتها عشان ترجع لها لو سكّرت التطبيق
+enum ReadingProgress {
+    private static let key = "lastReadPage"
+
+    static var savedPage: Int? {
+        let page = UserDefaults.standard.integer(forKey: key)
+        return page > 0 ? page : nil
+    }
+
+    static func save(page: Int?) {
+        guard let page, page > 0 else { return }
+        UserDefaults.standard.set(page, forKey: key)
+    }
+}
+
 enum IndexModel {
 
-    static let surahs: [Surah] = [
-        Surah(number: 1,  name: "الفاتحة",   ayahCount: 7,   startIndex: 0),
-        Surah(number: 2,  name: "البقرة",    ayahCount: 286, startIndex: 7),
-        Surah(number: 3,  name: "آل عمران",  ayahCount: 200, startIndex: 293),
-        Surah(number: 4,  name: "النساء",    ayahCount: 176, startIndex: 493),
-        Surah(number: 5,  name: "المائدة",   ayahCount: 120, startIndex: 669),
-        Surah(number: 6,  name: "الأنعام",   ayahCount: 165, startIndex: 789),
-        Surah(number: 7,  name: "الأعراف",   ayahCount: 206, startIndex: 954),
-        Surah(number: 8,  name: "الأنفال",   ayahCount: 75,  startIndex: 1160),
-        Surah(number: 9,  name: "التوبة",    ayahCount: 129, startIndex: 1235),
-        Surah(number: 10, name: "يونس",      ayahCount: 109, startIndex: 1364),
-    ]
-
-    static let lastRead = ContinueReading(surah: surahs[0], ayah: 4)
+    /// يحول الأرقام العربية لإنجليزية عشان البحث برقم السورة (١٢ ← 12)
+    nonisolated static func westernDigits(_ text: String) -> String {
+        String(text.map { char in
+            guard let value = char.wholeNumberValue else { return char }
+            return Character(String(value))
+        })
+    }
 }
