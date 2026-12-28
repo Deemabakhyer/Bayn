@@ -36,7 +36,6 @@ struct SplashView: View {
         .ignoresSafeArea()
         // Keeps the artwork from mirroring on Arabic devices
         .environment(\.layoutDirection, .leftToRight)
-        .preferredColorScheme(.dark)
         .accessibilityElement(children: .combine)
     }
 
