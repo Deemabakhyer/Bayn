@@ -24,6 +24,7 @@
 		
 		// MARK: - حالة الشاشة
 		var currentPage: Int? = 1
+		var scrollTarget: Int?
 		var barsVisible = true
 		private(set) var selectedAyahID: String?
 		private(set) var activeTools: Set<ReadingTool> = []
