@@ -22,6 +22,9 @@ final class MushafViewModel {
     
     // MARK: - حالة الشاشة
     var currentPage: Int? = 1
+    /// طلب قفز لصفحة بعيدة (من الفهرس أو البحث أو المرجعيات).
+    /// تغيير currentPage لحاله ما يحرك الصفحات إذا كانت الصفحة بعيدة، فالمصحف يقفز لها بـ scrollTo
+    var scrollTarget: Int?
     var barsVisible = true
     private(set) var selectedAyahID: String?
     private(set) var activeTools: Set<ReadingTool> = []
@@ -204,6 +207,7 @@ final class MushafViewModel {
     func goTo(_ ayahID: String) {
         if let page = pageOfAyah[ayahID] {
             currentPage = page
+            scrollTarget = page
         }
         isSearchPresented = false
     }

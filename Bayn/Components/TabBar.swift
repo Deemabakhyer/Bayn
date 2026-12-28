@@ -54,8 +54,10 @@ struct RootView: View {
                 Group {
                     switch selection {
                     case .index:
-                        IndexView()
-                            .environment(\.layoutDirection, .rightToLeft)
+                        IndexView(mushaf: mushaf) {
+                            selection = .quran   // بدون أنيميشن: يفتح السورة على طول
+                        }
+                        .environment(\.layoutDirection, .rightToLeft)
                     case .quran:
                         MushafView(viewModel: mushaf)
                         case .bookmarks:
@@ -97,6 +99,22 @@ struct RootView: View {
             }
         }
         .animation(.smooth, value: router.isShowingSettings)
+        // يرجع لآخر صفحة قرأتها، ويحفظ الصفحة كل ما تتغير (لكرت "أكمل من حيث توقفت")
+        .task {
+            if let page = ReadingProgress.savedPage {
+                mushaf.currentPage = page
+                mushaf.scrollTarget = page
+            }
+        }
+        .onChange(of: mushaf.currentPage) { _, page in
+            ReadingProgress.save(page: page)
+        }
+        // المصحف ينبني من جديد لما نرجع له، فنطلب منه يفتح على الصفحة الحالية
+        .onChange(of: selection) { _, tab in
+            if tab == .quran, mushaf.scrollTarget == nil {
+                mushaf.scrollTarget = mushaf.currentPage
+            }
+        }
         .environment(router)
         .environment(\.layoutDirection, .leftToRight)
     }
@@ -143,11 +161,11 @@ struct TabBar: View {
                         Text(tab.rawValue)
                             .font(.custom("thmanyahsans-Regular", size: 11))
                     }
-                    .foregroundStyle(isOn ? Color.white : Color.primary)
+                    .foregroundStyle(isOn ? Color.Parchment : Color("Font"))
                     .frame(width: 84, height: 56)
                     .background {
                         if isOn {
-                            Capsule().fill(Color.accent)
+                            Capsule().fill(Color.Mauve)
                         }
                     }
                 }
@@ -155,7 +173,7 @@ struct TabBar: View {
             }
         }
         .padding(6)
-        .glassEffect(.regular.tint(Color.white.opacity(0.55)), in: .capsule)
+        .glassEffect(.regular.tint(Color("Primary").opacity(0.55)), in: .capsule)
         .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
     }
 }
