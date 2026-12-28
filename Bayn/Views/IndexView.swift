@@ -9,20 +9,38 @@ import SwiftUI
 
 struct IndexView: View {
 
-    @State private var viewModel = IndexViewModel()
+    @State private var viewModel: IndexViewModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// ينقل للمصحف بعد ما نختار سورة
+    private let onOpenMushaf: () -> Void
+
+    init(mushaf: MushafViewModel, onOpenMushaf: @escaping () -> Void = {}) {
+        _viewModel = State(initialValue: IndexViewModel(mushaf: mushaf))
+        self.onOpenMushaf = onOpenMushaf
+    }
+
+    private var theme: IndexTheme { IndexTheme(isDark: colorScheme == .dark) }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 title
-                continueCard
+                if let reading = viewModel.continueReading, viewModel.searchText.isEmpty {
+                    continueCard(reading)
+                }
                 searchField
-                surahList
+                if viewModel.showsNoResults {
+                    noResults
+                } else {
+                    surahList
+                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 110)
         }
-        .background(Color.Parchment.ignoresSafeArea())
+        .scrollDismissesKeyboard(.interactively)
+        .background(theme.background.ignoresSafeArea())
     }
 
     // MARK: - Title
@@ -30,77 +48,84 @@ struct IndexView: View {
     private var title: some View {
         Text("الفهرس")
             .appFont(.thmanyahBold, size: 34)
-            .foregroundStyle(Color.Moss)
+            .foregroundStyle(theme.text)
             .background(alignment: .trailing) {
                 IndexTitleBurst()
-                    .stroke(Color.Lilac.opacity(0.5), lineWidth: 1.2)
+                    .stroke(theme.burst, lineWidth: 1.2)
                     .frame(width: 70, height: 70)
                     .offset(x: 8, y: -12)
             }
             .overlay(alignment: .bottom) {
                 IndexTitleUnderline()
-                    .stroke(Color.Lilac, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(theme.underline, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .frame(height: 16)
                     .padding(.horizontal, -12)
                     .offset(y: 18)
             }
             .padding(.top, 12)
             .padding(.bottom, 14)
+            .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - Continue reading card
 
-    private var continueCard: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("أكمل من حيث توقفت")
-                    .appFont(.thmanyahRegular, size: 13)
-                    .foregroundStyle(Color.Lilac)
+    private func continueCard(_ reading: ContinueReading) -> some View {
+        Button(action: onOpenMushaf) {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("أكمل من حيث توقفت")
+                        .appFont(.thmanyahRegular, size: 13)
+                        .foregroundStyle(theme.cardCaption)
 
-                Text(viewModel.continueReading.title)
-                    .appFont(.thmanyahBold, size: 22)
-                    .foregroundStyle(Color.Parchment)
+                    Text(reading.title)
+                        .appFont(.thmanyahBold, size: 22)
+                        .foregroundStyle(Color.Parchment)
 
-                Spacer(minLength: 14)
+                    Spacer(minLength: 14)
 
-                Text(viewModel.continueReading.progress)
-                    .appFont(.thmanyahMedium, size: 12)
-                    .foregroundStyle(Color.Moss)
-                    .frame(width: 124, height: 32)
-                    .background(Capsule().fill(Color.Parchment))
+                    Text(reading.progress)
+                        .appFont(.thmanyahMedium, size: 12)
+                        .foregroundStyle(Color.Moss)
+                        .frame(width: 124, height: 32)
+                        .background(Capsule().fill(theme.chip))
+                }
+
+                Spacer()
+
+                IndexOpenBook()
+                    .stroke(theme.cardArt, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                    .frame(width: 112, height: 64)
             }
-
-            Spacer()
-
-            IndexOpenBook()
-                .stroke(Color.Lilac, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-                .frame(width: 112, height: 64)
+            .padding(20)
+            .frame(height: 150)
+            .background(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(theme.card)
+                    .shadow(color: theme.cardShadow, radius: 14, y: 8)
+            )
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "moon")
+                    .font(.system(size: 20, weight: .light))
+                    .foregroundStyle(theme.cardArt)
+                    .padding(18)
+            }
+            .overlay(alignment: .top) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.cardArt)
+                    .offset(x: 30, y: 20)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 8))
+                    .foregroundStyle(theme.cardArt)
+                    .padding(20)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         }
-        .padding(20)
-        .frame(height: 150)
-        .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color.Fern)
-                .shadow(color: Color.Moss.opacity(0.25), radius: 14, y: 8)
-        )
-        .overlay(alignment: .topTrailing) {
-            Image(systemName: "moon")
-                .font(.system(size: 20, weight: .light))
-                .foregroundStyle(Color.Lilac)
-                .padding(18)
-        }
-        .overlay(alignment: .top) {
-            Image(systemName: "sparkle")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.Lilac)
-                .offset(x: 30, y: 20)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            Image(systemName: "sparkle")
-                .font(.system(size: 8))
-                .foregroundStyle(Color.Lilac)
-                .padding(20)
-        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("أكمل القراءة، \(reading.title)، \(reading.progress)")
     }
 
     // MARK: - Search
@@ -108,14 +133,44 @@ struct IndexView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.Moss.opacity(0.45))
-            TextField("البحث عن سورة", text: $viewModel.searchText)
-                .appFont(.thmanyahRegular, size: 15)
-                .foregroundStyle(Color.Moss)
+                .foregroundStyle(theme.fieldText.opacity(0.6))
+
+            TextField(
+                "",
+                text: $viewModel.searchText,
+                prompt: Text(theme.placeholder).foregroundStyle(theme.fieldText.opacity(0.55))
+            )
+            .appFont(.thmanyahRegular, size: 15)
+            .foregroundStyle(theme.fieldText)
+            .submitLabel(.search)
+            .autocorrectionDisabled()
+
+            if !viewModel.searchText.isEmpty {
+                Button {
+                    viewModel.searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(theme.fieldText.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("مسح البحث")
+            }
         }
         .padding(.horizontal, 18)
         .frame(height: 48)
-        .background(Capsule().fill(Color.Sage.opacity(0.55)))
+        .background(Capsule().fill(theme.field))
+    }
+
+    private var noResults: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "text.magnifyingglass")
+                .font(.system(size: 28, weight: .light))
+            Text("ما لقينا سورة بهذا الاسم")
+                .appFont(.thmanyahMedium, size: 15)
+        }
+        .foregroundStyle(theme.secondaryText)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
     }
 
     // MARK: - Surah list
@@ -123,13 +178,19 @@ struct IndexView: View {
     private var surahList: some View {
         let surahs = viewModel.visibleSurahs
 
-        return VStack(spacing: 0) {
+        return LazyVStack(spacing: 0) {
             ForEach(surahs) { surah in
-                IndexSurahRow(surah: surah)
+                Button {
+                    viewModel.open(surah)
+                    onOpenMushaf()
+                } label: {
+                    IndexSurahRow(surah: surah, theme: theme)
+                }
+                .buttonStyle(.plain)
 
                 if surah.id != surahs.last?.id {
                     Rectangle()
-                        .fill(Color.Sage)
+                        .fill(theme.divider)
                         .frame(height: 1)
                         .padding(.leading, 68)
                         .padding(.trailing, 16)
@@ -139,36 +200,72 @@ struct IndexView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color.Sage.opacity(0.55))
+                .fill(theme.list)
         )
     }
+}
+
+// MARK: - Theme (فاتح / داكن)
+
+/// ألوان الفهرس حسب وضع الجهاز، بنفس طريقة BookmarkTheme
+struct IndexTheme {
+    let isDark: Bool
+
+    // الصفحة
+    var background: Color    { isDark ? .Moss : .Parchment }
+    var text: Color          { isDark ? .Parchment : .Moss }
+    var secondaryText: Color { isDark ? .Parchment.opacity(0.85) : .Moss.opacity(0.5) }
+    var burst: Color         { isDark ? .Parchment.opacity(0.45) : .Lilac.opacity(0.5) }
+    var underline: Color     { .Lilac }
+
+    // كرت أكمل القراءة
+    var card: Color          { isDark ? .Mauve : .Fern }
+    var cardCaption: Color   { isDark ? .Parchment.opacity(0.75) : .Lilac }
+    var cardArt: Color       { isDark ? .Parchment.opacity(0.85) : .Lilac }
+    var cardShadow: Color    { isDark ? .black.opacity(0.35) : .Moss.opacity(0.25) }
+    var chip: Color          { isDark ? .Sage : .Parchment }
+
+    // البحث
+    var field: Color         { isDark ? .Parchment : .Sage.opacity(0.55) }
+    var fieldText: Color     { .Moss }
+    var placeholder: String  { isDark ? "ابحثي عن سورة" : "البحث عن سورة" }
+
+    // القائمة
+    var list: Color          { isDark ? .Fern : .Sage.opacity(0.55) }
+    var divider: Color       { isDark ? .Parchment.opacity(0.7) : .Parchment.opacity(0.9) }
+    var numberCircle: Color  { .Parchment }
+    var numberText: Color    { .Moss }
 }
 
 // MARK: - Row
 
 private struct IndexSurahRow: View {
     let surah: Surah
+    let theme: IndexTheme
 
     var body: some View {
         HStack(spacing: 14) {
             Text(surah.number.arabicDigits)
                 .appFont(.thmanyahMedium, size: 14)
-                .foregroundStyle(Color.Moss)
+                .foregroundStyle(theme.numberText)
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(Color.Parchment))
+                .background(Circle().fill(theme.numberCircle))
 
             Text(surah.name)
                 .appFont(.maqroo, size: 21)
-                .foregroundStyle(Color.Moss)
+                .foregroundStyle(theme.text)
 
             Spacer()
 
             Text("\(surah.ayahCount.arabicDigits) آية")
                 .appFont(.thmanyahRegular, size: 12)
-                .foregroundStyle(Color.Moss.opacity(0.5))
+                .foregroundStyle(theme.secondaryText)
         }
         .padding(.horizontal, 16)
         .frame(height: 62)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("سورة \(surah.name)، \(surah.ayahCount) آية")
     }
 }
 
@@ -226,7 +323,14 @@ private struct IndexOpenBook: Shape {
     }
 }
 
-#Preview {
-    IndexView()
+#Preview("Light") {
+    IndexView(mushaf: MushafViewModel())
         .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.light)
+}
+
+#Preview("Dark") {
+    IndexView(mushaf: MushafViewModel())
+        .environment(\.layoutDirection, .rightToLeft)
+        .preferredColorScheme(.dark)
 }
