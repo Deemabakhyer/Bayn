@@ -18,18 +18,32 @@ struct MushafView: View {
                 Color("Primary").ignoresSafeArea()
 
                 // الصفحات تتقلب بالسحب
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(viewModel.pages) { page in
-                            PageView(page: page, viewModel: viewModel)
-                                .containerRelativeFrame(.horizontal)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 0) {
+                            ForEach(viewModel.pages) { page in
+                                PageView(page: page, viewModel: viewModel)
+                                    .containerRelativeFrame(.horizontal)
+                                    .id(page.number)
+                            }
                         }
+                        .scrollTargetLayout()
                     }
-                    .scrollTargetLayout()
+                    .scrollTargetBehavior(.paging)
+                    .scrollPosition(id: $vm.currentPage)
+                    .scrollIndicators(.hidden)
+                    // القفز لصفحة بعيدة (الفهرس / البحث / المرجعيات)
+                    .onChange(of: viewModel.scrollTarget) { _, target in
+                        jump(to: target, with: proxy)
+                    }
+                    // لما نرجع للمصحف من تبويب ثاني: يفتح على الصفحة المطلوبة مو أول صفحة
+                    .task {
+                        let target = viewModel.scrollTarget ?? viewModel.currentPage
+                        // ننتظر لحظة لين الصفحات تنرسم، وإلا scrollTo ما يسوي شيء
+                        try? await Task.sleep(for: .milliseconds(80))
+                        jump(to: target, with: proxy)
+                    }
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $vm.currentPage)
-                .scrollIndicators(.hidden)
 
                 // السايد بار (فوق النص)
                 if viewModel.barsVisible {
@@ -61,6 +75,20 @@ struct MushafView: View {
         .onChange(of: viewModel.audio.currentAyahID) { viewModel.followReciter() }
         .onChange(of: viewModel.audio.currentWords) { viewModel.followReciter() }
         .onAppear { viewModel.followReciter() }
+    }
+}
+
+extension MushafView {
+    /// يقفز للصفحة بدون أنيميشن، وبعدها يلغي الطلب
+    fileprivate func jump(to page: Int?, with proxy: ScrollViewProxy) {
+        guard let page else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            proxy.scrollTo(page, anchor: .center)
+        }
+        viewModel.currentPage = page
+        viewModel.scrollTarget = nil
     }
 }
 

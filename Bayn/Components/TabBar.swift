@@ -101,18 +101,18 @@ struct RootView: View {
         .animation(.smooth, value: router.isShowingSettings)
         // يرجع لآخر صفحة قرأتها، ويحفظ الصفحة كل ما تتغير (لكرت "أكمل من حيث توقفت")
         .task {
-            if let page = ReadingProgress.savedPage { mushaf.currentPage = page }
+            if let page = ReadingProgress.savedPage {
+                mushaf.currentPage = page
+                mushaf.scrollTarget = page
+            }
         }
         .onChange(of: mushaf.currentPage) { _, page in
             ReadingProgress.save(page: page)
         }
-        // المصحف ينبني من جديد لما نرجع له، والـScrollView يبدأ من أول صفحة.
-        // فنرجّع الصفحة المطلوبة (السورة اللي اخترناها من الفهرس) بعد ما يظهر
+        // المصحف ينبني من جديد لما نرجع له، فنطلب منه يفتح على الصفحة الحالية
         .onChange(of: selection) { _, tab in
-            guard tab == .quran, let page = mushaf.currentPage else { return }
-            Task {
-                try? await Task.sleep(for: .milliseconds(60))
-                mushaf.currentPage = page
+            if tab == .quran, mushaf.scrollTarget == nil {
+                mushaf.scrollTarget = mushaf.currentPage
             }
         }
         .environment(router)
