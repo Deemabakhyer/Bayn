@@ -205,28 +205,6 @@ struct Sparkle: Shape {
         return path
     }
 }
-// MARK: - Usage: show the splash, then your app
-// In your App struct:  WindowGroup { RootView() }
-
-struct RootView2: View {
-    @State private var showSplash = true
-
-    var body: some View {
-        ZStack {
-            if showSplash {
-                SplashView()
-                    .transition(.opacity)
-            } else {
-                Text("Home") // replace with your main view
-            }
-        }
-        .task {
-            try? await Task.sleep(for: .seconds(2))
-            withAnimation(.easeOut(duration: 0.4)) { showSplash = false }
-        }
-    }
-}
-
 #Preview {
     SplashView()
 }
