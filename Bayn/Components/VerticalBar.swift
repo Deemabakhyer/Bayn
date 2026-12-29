@@ -15,6 +15,9 @@ struct VerticalBar: View {
     var isBookmarkEnabled = false
     /// الآية المحددة عليها علامة؟
     var isBookmarked = false
+    /// المايك: يحمّل الموديل، أو يسمع
+    var isMicLoading = false
+    var isMicListening = false
     /// يبلغ الصفحة بالزر اللي انضغط
     var onTap: (ReadingTool) -> Void = { _ in }
 
@@ -41,8 +44,18 @@ struct VerticalBar: View {
                         }
                     }
                 } label: {
-                    Image(systemName: iconName(for: tool, isOn: isOn))
-                        .font(.system(size: 20))
+                    ZStack {
+                        if tool == .record && isMicLoading {
+                            // يحمّل الموديل
+                            ProgressView()
+                                .tint(isOn ? Color.white : Color.primary)
+                        } else {
+                            // ينبض وهو يسمع
+                            Image(systemName: iconName(for: tool, isOn: isOn))
+                                .font(.system(size: 20))
+                                .symbolEffect(.pulse, isActive: tool == .record && isMicListening)
+                        }
+                    }
                         .foregroundStyle(isOn ? Color.white : Color.primary)
                         .frame(width: 48, height: 48)
                         .background {

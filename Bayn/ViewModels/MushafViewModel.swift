@@ -18,9 +18,18 @@
 			private var wordPages: [String: [(page: Int, firstWord: Int)]] = [:]
 			private var simpleCleanByID: [String: String] = [:]
 			private var simpleByID: [String: String] = [:]
+			/// كلمات كل آية بالنص العثماني (مثل ما تنقسم في أسطر المصحف)
+			private(set) var uthmaniWordsByID: [String: [String]] = [:]
+			/// لكل آية: كل كلمة عثمانية وش يقابلها من كلمات النص الإملائي (يتحسب أول ما نحتاجه)
+			@ObservationIgnored private var wordMapCache: [String: [Range<Int>]] = [:]
+			/// الأسطر بعد ما نبنيها بالخط المختار أو نعيد توزيعها (عشان ما نعيد حسابها مع كل تحديث للشاشة)
+			@ObservationIgnored var lineCache: [String: MushafLine] = [:]
+			@ObservationIgnored var reflowCache: [String: [MushafLine]] = [:]
 			
 			/// القارئ
 			let audio = AudioPlayerViewModel()
+			/// المايك: يتابع قراءة المستخدم
+			let recitation = RecitationViewModel()
 			
 			// MARK: - حالة الشاشة
 			var currentPage: Int? = 1
@@ -283,6 +292,103 @@
 				String(text.unicodeScalars.filter { !Self.isDiacritic($0) }.map(Character.init))
 			}
 			
+			// MARK: - مطابقة كلمات العثماني والإملائي
+
+			/// لكل كلمة عثمانية في الآية: وش يقابلها من كلمات النص الإملائي.
+			/// النصين أحياناً يقسمون الكلمات بشكل مختلف («يَٰٓأَيُّهَا» كلمة، «يا أيها» كلمتين)،
+			/// فنطابقهم بالحروف. (تأكدنا منها على المصحف كامل بالملفين)
+			func wordMap(for ayahID: String, simpleWords: [String], cacheTag: String) -> [Range<Int>] {
+				let key = cacheTag + ayahID
+				if let cached = wordMapCache[key] { return cached }
+				let uthmani = uthmaniWordsByID[ayahID] ?? []
+				let u = uthmani.map(Self.skeleton)
+				let map: [Range<Int>]
+				if u.count == simpleWords.count, !u.contains(where: \.isEmpty) {
+					// نفس عدد الكلمات وما فيه علامات بدون حروف: كلمة بكلمة (أغلب الآيات)
+					map = (0..<u.count).map { $0..<($0 + 1) }
+				} else {
+					map = Self.alignWords(u, simpleWords.map(Self.skeleton))
+				}
+				wordMapCache[key] = map
+				return map
+			}
+
+			/// الحروف بس، بعد ما نوحد الرسم: بدون ألفات وهمزات، والياء والواو الصغيرة حروف عادية
+			static func skeleton(_ word: String) -> [Unicode.Scalar] {
+				var result: [Unicode.Scalar] = []
+				for scalar in word.unicodeScalars {
+					switch scalar.value {
+					case 0x0621, 0x0622, 0x0623, 0x0625, 0x0627, 0x0671, 0x0654, 0x0655: continue
+					case 0x0624, 0x06E5: result.append("و")
+					case 0x0626, 0x0649, 0x06E6, 0x06E7: result.append("ي")
+					case 0x0629: result.append("ه")
+					case 0x0628...0x064A: result.append(scalar)
+					default: continue
+					}
+				}
+				return result
+			}
+
+			/// يطابق كلمات العثماني (u) مع الإملائي (s) بأقل اختلاف في الحروف.
+			/// الكلمة ممكن تقابل كلمة، أو كلمتين أو ثلاث، أو العكس
+			private static func alignWords(_ u: [[Unicode.Scalar]], _ s: [[Unicode.Scalar]]) -> [Range<Int>] {
+				let n = u.count, m = s.count
+				guard n > 0 else { return [] }
+				guard m > 0 else { return Array(repeating: 0..<0, count: n) }
+				let steps = [(1, 1), (1, 2), (2, 1), (1, 3), (3, 1), (1, 0), (0, 1)]
+				let inf = Double.greatestFiniteMagnitude
+				var cost = Array(repeating: Array(repeating: inf, count: m + 1), count: n + 1)
+				var from = Array(repeating: Array(repeating: (0, 0), count: m + 1), count: n + 1)
+				cost[0][0] = 0
+				let band = max(12, abs(n - m) + 4)
+				for i in 0...n {
+					// الفرق بين ترتيب الكلمتين ما يكون كبير، فنشوف حول القطر بس (أسرع للآيات الطويلة)
+					for j in 0...m where abs(i - j) <= band && cost[i][j] < inf {
+						for (du, ds) in steps where i + du <= n && j + ds <= m {
+							let a = u[i..<(i + du)].flatMap { $0 }
+							let b = s[j..<(j + ds)].flatMap { $0 }
+							var c = Double(editDistance(a, b)) / Double(max(a.count, b.count, 1))
+							if du == 0 || ds == 0 { c = 1.5 }            // كلمة ما لها مقابل
+							else if du + ds > 2 { c += 0.1 }              // نفضّل كلمة بكلمة
+							if cost[i][j] + c < cost[i + du][j + ds] {
+								cost[i + du][j + ds] = cost[i][j] + c
+								from[i + du][j + ds] = (du, ds)
+							}
+						}
+					}
+				}
+				// نرجع من الآخر ونوزع الكلمات
+				var map = Array(repeating: 0..<0, count: n)
+				var i = n, j = m
+				while i > 0 || j > 0 {
+					let (du, ds) = from[i][j]
+					if du == 0 && ds == 0 { break }
+					if du > 0 {
+						// لأول كلمة عثمانية فيها حروف (علامة الحزب ۞ مثلاً ما فيها حروف)
+						let owner = ((i - du)..<i).first { !u[$0].isEmpty } ?? (i - du)
+						map[owner] = (j - ds)..<j
+					}
+					i -= du
+					j -= ds
+				}
+				return map
+			}
+
+			private static func editDistance(_ a: [Unicode.Scalar], _ b: [Unicode.Scalar]) -> Int {
+				if a.isEmpty { return b.count }
+				if b.isEmpty { return a.count }
+				var prev = Array(0...b.count)
+				var cur = prev
+				for i in 1...a.count {
+					cur[0] = i
+					for j in 1...b.count {
+						cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+					}
+					swap(&prev, &cur)
+				}
+				return prev[b.count]
+			}
+
 			// MARK: - حجم الخط
 			
 			/// يحسب حجم الخط وطول السطر على مقاس الشاشة
@@ -343,10 +449,19 @@
 						activeTools.insert(tool)
 					}
 				case .listen:
-					if audio.isActive { audio.stop() } else { startListening() }
+					if audio.isActive {
+						audio.stop()
+					} else {
+						recitation.stop()   // المايك والقارئ ما يشتغلون مع بعض
+						startListening()
+					}
 				case .record:
-					// يشتغل بعد ربط المودل
-					break
+					if recitation.isActive {
+						recitation.stop()
+					} else {
+						audio.stop()        // المايك يوقف القارئ
+						startRecitation()
+					}
 				case .bookmark:
 					toggleBookmark()
 				case .settings:
@@ -373,36 +488,82 @@
 			
 			func openBookmark(_ id: String) {
 				audio.stop()   // عشان القارئ ما يقلب الصفحة لمكانه
+				recitation.stop()
 				goTo(id)
 				selectAyah(id)   // <- هذا السطر الجديد
 			}
 			
 			// MARK: - القارئ
 			
-			/// الأدوات اللي تطلع مفعلة في السايد بار (السماعة مفعلة وقت القراءة)
+			/// الأدوات اللي تطلع مفعلة في السايد بار (السماعة وقت القارئ، والمايك وقت التسميع)
 			var displayedTools: Set<ReadingTool> {
-				audio.isActive ? activeTools.union([.listen]) : activeTools
+				var tools = activeTools
+				if audio.isActive { tools.insert(.listen) }
+				if recitation.isActive { tools.insert(.record) }
+				return tools
 			}
-			
-			/// يبدأ من الآية المحددة، وإذا ما فيه، من أول آية تبدأ في الصفحة
+
+			/// الآية اللي يبدأ منها القارئ أو المايك: المحددة، وإذا ما فيه، أول آية تبدأ في الصفحة
+			private var startAyahID: String? {
+				if let selectedAyahID { return selectedAyahID }
+				guard let number = currentPage, number >= 1, number <= pages.count else { return nil }
+				let page = pages[number - 1]
+				return page.ayahs.first { pageOfAyah[$0.id] == number }?.id ?? page.ayahs.first?.id
+			}
+
 			private func startListening() {
-				var id = selectedAyahID
-				if id == nil, let number = currentPage, number >= 1, number <= pages.count {
-					let page = pages[number - 1]
-					id = page.ayahs.first { pageOfAyah[$0.id] == number }?.id ?? page.ayahs.first?.id
-				}
-				guard let id, let start = AudioPlayerViewModel.split(id) else { return }
+				guard let id = startAyahID, let start = AudioPlayerViewModel.split(id) else { return }
 				audio.play(sura: start.sura, ayah: start.ayah)
 			}
-			
-			/// يقلب الصفحة لمكان الكلمة اللي يقرأها القارئ
+
+			/// المايك: يعطيه أسطر المصحف بالترتيب من آية البداية لين آخر المصحف
+			/// (أجزاء الآيات اللي قبل آية البداية في نفس السطر ما تدخل)
+			private func startRecitation() {
+				guard let id = startAyahID, let startPage = pageOfAyah[id] else { return }
+				let order = Dictionary(uniqueKeysWithValues: allAyahs.enumerated().map { ($1.id, $0) })
+				guard let startIndex = order[id] else { return }
+				var lines: [RecitationViewModel.Line] = []
+				for page in pages[(startPage - 1)...] {
+					for line in page.lines where line.kind == .text {
+						let ns = line.text as NSString
+						let parts = line.segments.compactMap { segment -> RecitationViewModel.Part? in
+							guard segment.wordCount > 0, let index = order[segment.ayahID], index >= startIndex else { return nil }
+							let words = MushafLine.wordRanges(in: segment.textRange, of: ns).map { ns.substring(with: $0) }
+							// إذا بعد الجزء علامة ۝ فهو آخر الآية
+							let endsAyah = NSMaxRange(segment.fullRange) > NSMaxRange(segment.textRange)
+							return RecitationViewModel.Part(ayahID: segment.ayahID, firstWord: segment.firstWord,
+															words: words, endsAyah: endsAyah)
+						}
+						if !parts.isEmpty { lines.append(RecitationViewModel.Line(page: page.number, parts: parts)) }
+					}
+				}
+				recitation.start(lines: lines)
+			}
+
+			/// يقلب الصفحة لمكان الكلمة اللي يقرأها القارئ أو المستخدم
 			func followReciter() {
-				guard let id = audio.currentAyahID, let parts = wordPages[id] else { return }
-				let word = audio.currentWords?.lowerBound ?? 0
+				if recitation.isActive {
+					follow(ayahID: recitation.currentAyahID, word: recitation.currentWords?.lowerBound ?? 0)
+				} else {
+					follow(ayahID: audio.currentAyahID, word: audio.currentWords?.lowerBound ?? 0)
+				}
+			}
+
+			private func follow(ayahID: String?, word: Int) {
+				guard let ayahID, let parts = wordPages[ayahID] else { return }
 				let page = parts.last { $0.firstWord <= word }?.page ?? parts[0].page
 				if currentPage != page { currentPage = page }
 			}
-			
+
+			/// الكلمات الملونة الحين (من المايك: جزء الآية في السطر الحالي، أو من القارئ)
+			var trackedAyahID: String? {
+				recitation.isActive ? recitation.currentAyahID : audio.currentAyahID
+			}
+
+			var trackedWords: Range<Int>? {
+				recitation.isActive ? recitation.currentWords : audio.currentWords
+			}
+
 			/// يروح لصفحة الآية (من نتائج البحث)
 			func goTo(_ ayahID: String) {
 				if let page = pageOfAyah[ayahID] {
@@ -492,7 +653,7 @@
 
 				if let simpleCleanURL = Bundle.main.url(forResource: "quran-simple-clean", withExtension: "txt"),
 				   let simpleCleanText = try? String(contentsOf: simpleCleanURL, encoding: .utf8) {
-					simpleCleanByID = Self.parseLines(simpleCleanText)
+					simpleCleanByID = Self.withoutBismillah(Self.parseLines(simpleCleanText))
 				}
 				
 				// ١. السور
@@ -505,7 +666,9 @@
 				// ٢. الآيات (النص العثماني للعرض، والإملائي للبحث)
 				let hafs = Self.parseLines(hafsText)
 				let simple = Self.parseLines(simpleFile)
-				simpleByID = simple
+				// Tanzil يحط البسملة داخل أول آية في كل سورة (غير الفاتحة والتوبة)، والمصحف يكتبها سطر لحالها،
+				// فنشيلها عشان ما تتكرر أول السورة بالخط المقروء
+				simpleByID = Self.withoutBismillah(simple)
 				var ayahs: [Ayah] = []
 				var ayahByID: [String: Ayah] = [:]
 				ayahs.reserveCapacity(6236)
@@ -536,6 +699,7 @@
 				var linesByPage: [Int: [MushafLine]] = [:]
 				var wordsSoFar: [String: Int] = [:]
 				var wordMap: [String: [(page: Int, firstWord: Int)]] = [:]
+				var uthmaniWords: [String: [String]] = [:]
 				for raw in linesText.split(whereSeparator: \.isNewline) {
 					let parts = raw.split(separator: "|", maxSplits: 6, omittingEmptySubsequences: false)
 					guard parts.count == 7,
@@ -546,6 +710,11 @@
 					let segments = kind == .text ? Self.segments(in: text, sura: sura, startAya: startAya, wordsSoFar: &wordsSoFar) : []
 					for segment in segments where segment.wordCount > 0 && wordMap[segment.ayahID]?.last?.page != page {
 						wordMap[segment.ayahID, default: []].append((page, segment.firstWord))
+					}
+					let lineNS = text as NSString
+					for segment in segments {
+						uthmaniWords[segment.ayahID, default: []]
+							.append(contentsOf: MushafLine.wordRanges(in: segment.textRange, of: lineNS).map { lineNS.substring(with: $0) })
 					}
 					linesByPage[page, default: []].append(
 						MushafLine(page: page, number: number, kind: kind, sura: sura, text: text,
@@ -572,6 +741,17 @@
 				pages = builtPages
 				pageOfAyah = map
 				wordPages = wordMap
+				uthmaniWordsByID = uthmaniWords
+
+				// إذا آية ناقصة في ملف «بدون تشكيل» (مثل أول آية لو أول سطر في الملف فيه غلط)،
+				// ناخذها من الملف المشكّل ونشيل تشكيلها
+				if !simpleCleanByID.isEmpty {
+					for ayah in ayahs where simpleCleanByID[ayah.id] == nil {
+						if let withTashkeel = simpleByID[ayah.id] {
+							simpleCleanByID[ayah.id] = stripDiacritics(withTashkeel)
+						}
+					}
+				}
 				
 				if pages.count != 604 || ayahs.count != 6236 {
 					print("⚠️ عدد الصفحات أو الآيات غلط: \(pages.count) / \(ayahs.count)")
@@ -648,12 +828,22 @@
 					let line = String(String.UnicodeScalarView(raw.unicodeScalars.filter { $0 != "\u{FEFF}" }))
 					guard !line.hasPrefix("#") else { continue }
 					let parts = line.split(separator: "|", maxSplits: 2)
-					guard parts.count == 3, let s = Int(parts[0]), let a = Int(parts[1]) else { continue }
+					// رقم السورة: نتجاهل أي حرف زايد قبله بالغلط (مثل «س1»)
+					guard parts.count == 3, let s = Int(String(parts[0].filter(\.isNumber))), let a = Int(parts[1]) else { continue }
 					result["\(s):\(a)"] = String(parts[2])
 				}
 				return result
 			}
 			
+			/// يشيل البسملة من أول آية في كل سورة (غير الفاتحة والتوبة)
+			private static func withoutBismillah(_ ayahs: [String: String]) -> [String: String] {
+				var result = ayahs
+				for (id, text) in ayahs where id.hasSuffix(":1") && id != "1:1" && id != "9:1" {
+					result[id] = dropBismillah(text)
+				}
+				return result
+			}
+
 			/// يشيل أول ٤ كلمات إذا كانت البسملة
 			private static func dropBismillah(_ text: String) -> String {
 				let words = text.split(separator: " ")

@@ -21,36 +21,55 @@
 	 /// سطر من الـ١٥ بالخط والتشكيل المختار، ومعه مواقع الآيات الصحيحة في النص الجديد
 	 func displayLine(_ line: MushafLine) -> MushafLine {
 		 guard line.kind == .text, !usesOriginalText else { return line }
-		 return makeLine(words(of: line), from: line, centered: line.centered)
+		 let key = "\(line.id)|\(fontStyle.rawValue)|\(showTashkeel)"
+		 if let cached = lineCache[key] { return cached }
+		 let built = makeLine(words(of: line), from: line, centered: line.centered)
+		 lineCache[key] = built
+		 return built
 	 }
 
 	 /// البسملة بدون بقية الآية الأولى
 	 func bismillahText(_ line: MushafLine) -> String {
-		 let text = displayText(for: line.text, ayahID: "\(line.sura):1")
-		 guard !usesOriginalText else { return text }
-		 return text.split(whereSeparator: \.isWhitespace).prefix(4).joined(separator: " ")
+		 // البسملة من الفاتحة (أول آية في باقي السور صارت بدون بسملة في النص الإملائي)
+		 displayText(for: line.text, ayahID: "1:1")
 	 }
 
 	 /// يعيد لف أسطر الصفحة على العرض المتاح
 	 func reflow(_ lines: [MushafLine], width: CGFloat, fontSize: CGFloat, wordSpacing: CGFloat) -> [MushafLine] {
+		 let key = "\(lines.first?.page ?? 0)|\(width)|\(fontSize)|\(wordSpacing)|\(fontStyle.rawValue)|\(showTashkeel)"
+		 if let cached = reflowCache[key] { return cached }
+		 if reflowCache.count > 30 { reflowCache = [:] }
+		 let built = reflowLines(lines, width: width, fontSize: fontSize, wordSpacing: wordSpacing)
+		 reflowCache[key] = built
+		 return built
+	 }
+
+	 private func reflowLines(_ lines: [MushafLine], width: CGFloat, fontSize: CGFloat, wordSpacing: CGFloat) -> [MushafLine] {
 		 var result: [MushafLine] = []
 		 var pending: [PageWord] = []
 		 var template: MushafLine?
 
 		 func wrap() {
 			 guard let template, !pending.isEmpty else { return }
+			 // نقيس كل كلمة مرة وحدة ونجمع (أسرع بكثير من قياس السطر كامل مع كل كلمة)
+			 let space = MushafLayout.naturalWidth(of: " ", fontName: quranFontName, fontSize: fontSize) + wordSpacing
+			 func wordWidth(_ word: PageWord) -> CGFloat {
+				 let text = word.text + (word.marker.isEmpty ? "" : "\u{00A0}" + word.marker)
+				 return MushafLayout.naturalWidth(of: text, fontName: quranFontName, fontSize: fontSize)
+					 + (word.marker.isEmpty || word.text.isEmpty ? 0 : wordSpacing)
+			 }
 			 var current: [PageWord] = []
+			 var currentWidth: CGFloat = 0
 			 for word in pending {
-				 let candidate = makeLine(current + [word], from: template, centered: true).text
-				 let spaces = candidate.unicodeScalars.filter { $0 == " " || $0 == "\u{00A0}" }.count
-				 let needed = MushafLayout.naturalWidth(of: candidate, fontName: quranFontName, fontSize: fontSize)
-					 + CGFloat(spaces) * wordSpacing
-
-				 if needed > width, !current.isEmpty {
+				 let w = wordWidth(word)
+				 let needed = current.isEmpty ? w : currentWidth + space + w
+				 if needed > width * 0.98, !current.isEmpty {
 					 result.append(makeLine(current, from: template, centered: true))
 					 current = [word]
+					 currentWidth = w
 				 } else {
 					 current.append(word)
+					 currentWidth = needed
 				 }
 			 }
 			 result.append(makeLine(current, from: template, centered: true))
@@ -87,12 +106,20 @@
 			 if !usesOriginalText {
 				 let all = ayahWords(segment.ayahID)
 				 if !all.isEmpty {
-					 let start = min(segment.firstWord, all.count)
-					 // عدد كلمات النص الإملائي يختلف أحياناً عن العثماني (مثل "يا أيها")،
-					 // فآخر جزء من الآية ياخذ كل الباقي عشان ما تضيع كلمة
-					 let endsAyah = NSMaxRange(segment.fullRange) > NSMaxRange(segment.textRange)
-					 let end = endsAyah ? all.count : min(start + segment.wordCount, all.count)
-					 strings = Array(all[start..<end])
+					 // عدد كلمات النص الإملائي يختلف أحياناً عن العثماني (مثل «يَٰٓأَيُّهَا» و«يا أيها»)،
+					 // فنطابقهم كلمة كلمة: كل كلمة عثمانية تاخذ اللي يقابلها بالضبط.
+					 // الكلمتين اللي تقابل كلمة وحدة نربطهم بمسافة رفيعة عشان تنحسب كلمة وحدة،
+					 // وكذا أرقام الكلمات تبقى نفس العثماني (القارئ والمايك والعين يعتمدون عليها)
+					 let map = wordMap(for: segment.ayahID, simpleWords: all,
+									   cacheTag: "\(fontStyle.rawValue)\(showTashkeel)")
+					 let uthmani = uthmaniWordsByID[segment.ayahID] ?? []
+					 strings = (segment.firstWord..<(segment.firstWord + segment.wordCount)).map { u in
+						 if u < map.count, !map[u].isEmpty {
+							 return all[map[u]].joined(separator: "\u{2009}")
+						 }
+						 // علامة بدون حروف (مثل ۞) نخليها زي ما هي
+						 return u < uthmani.count ? uthmani[u] : ""
+					 }
 				 }
 			 }
 

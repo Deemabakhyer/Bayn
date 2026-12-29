@@ -1,15 +1,15 @@
-	//
-	//  PageView.swift
-	//  Bayn
-	//
+//
+//  PageView.swift
+//  Bayn
+//
 
-	import SwiftUI
+import SwiftUI
 
 	/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
 	struct PageView: View {
 
-		let page: Page
-		var viewModel: MushafViewModel
+    let page: Page
+    var viewModel: MushafViewModel
 
 		@Environment(\.colorScheme) private var colorScheme
 		/// السطر اللي عليه المسطرة (إذا ما فيه آية محددة)
@@ -31,7 +31,9 @@
 		}
 
 		private var rowHeight: CGFloat {
-			isCustomLayout ? fontSize * MushafLayout.lineHeightRatio : viewModel.lineHeight
+			// ارتفاع السطر يكبر ويصغر بنفس نسبة الخط، مبتدئ من ارتفاع صفحة المصحف (١٥ سطر).
+			// (قبل كان حجم الخط × ١.٥٥، وهذا أصغر بكثير من ارتفاع الصفحة، فالأسطر تتلاصق لما يكبر الخط)
+			viewModel.lineHeight * CGFloat(userFontSize) / CGFloat(BaynSettingsState.defaultFontSize)
 		}
 
 		private var rowSpacing: CGFloat { isCustomLayout ? lineSpacing : 0 }
@@ -39,21 +41,21 @@
 		var body: some View {
 			VStack(spacing: 0) {
 
-				// فوق: اسم السورة والجزء (إلا أول صفحة من السورة، فيها الزخرفة)
-				Group {
-					if page.lines.first?.kind != .surahTitle,
-					   let sura = page.lines.first(where: { $0.kind == .text })?.sura,
-					   let surah = viewModel.surah(sura) {
-						PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
-					} else {
-						Color.clear
-					}
-				}
-				.frame(height: MushafLayout.topArea)
+            // فوق: اسم السورة والجزء (إلا أول صفحة من السورة، فيها الزخرفة)
+            Group {
+                if page.lines.first?.kind != .surahTitle,
+                   let sura = page.lines.first(where: { $0.kind == .text })?.sura,
+                   let surah = viewModel.surah(sura) {
+                    PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(height: MushafLayout.topArea)
 
 				// الأسطر
 				GeometryReader { geo in
-					content(width: geo.size.width)
+					content(width: geo.size.width, height: geo.size.height)
 						.frame(width: geo.size.width, height: geo.size.height)
 				}
 
@@ -74,7 +76,7 @@
 		}
 
 		@ViewBuilder
-		private func content(width: CGFloat) -> some View {
+		private func content(width: CGFloat, height: CGFloat) -> some View {
 			if isCustomLayout {
 				let lines = viewModel.reflow(page.lines, width: width, fontSize: fontSize,
 											 wordSpacing: wordSpacing)
@@ -82,11 +84,18 @@
 					ScrollView(.vertical, showsIndicators: false) {
 						rows(lines)
 							.padding(.vertical, MushafLayout.overdraw(lineHeight: rowHeight))
+							// إذا الآيات أقصر من الصفحة (مثل الفاتحة وأول البقرة) تبقى في النص، مو فوق
+							.frame(maxWidth: .infinity, minHeight: height)
 							.contentShape(Rectangle())
 							.onTapGesture { viewModel.tapPage() }
 					}
 					// الصفحة تمشي مع القارئ
 					.onChange(of: viewModel.audio.currentWords) {
+						guard let index = spokenLine(in: lines) else { return }
+						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
+					}
+					// ونفس الشي مع المايك
+					.onChange(of: viewModel.recitation.currentWordKey) {
 						guard let index = spokenLine(in: lines) else { return }
 						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
 					}
@@ -106,7 +115,7 @@
 			}
 		}
 
-		// MARK: - السطر
+    // MARK: - السطر
 
 		@ViewBuilder
 		private func row(_ index: Int, in lines: [MushafLine]) -> some View {
@@ -147,8 +156,10 @@
 						hiddenIDs: viewModel.hiddenIDs(on: page),
 						highlightedIDs: highlighted,
 						bookmarkedIDs: viewModel.bookmarks,
-						spokenAyahID: viewModel.audio.currentAyahID,
-						spokenWords: viewModel.audio.currentWords,
+						spokenAyahID: viewModel.trackedAyahID,
+						spokenWords: viewModel.trackedWords,
+						wrongWords: viewModel.recitation.wrongWords,
+						revealedWords: viewModel.recitation.revealedWords,
 						// في الوضع المتمرر السحب للتمرير، والمسطرة تنتقل بالضغط
 						rulerDragEnabled: !isCustomLayout && viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
 						slotHeight: rowHeight + rowSpacing,
@@ -180,8 +191,8 @@
 		}
 
 		private func spokenLine(in lines: [MushafLine]) -> Int? {
-			guard let id = viewModel.audio.currentAyahID else { return nil }
-			let word = viewModel.audio.currentWords?.lowerBound ?? 0
+			guard let id = viewModel.trackedAyahID else { return nil }
+			let word = viewModel.trackedWords?.lowerBound ?? 0
 			return lines.indices.first { i in
 				lines[i].segments.contains {
 					$0.ayahID == id && word >= $0.firstWord && word < $0.firstWord + $0.wordCount
@@ -189,7 +200,7 @@
 			}
 		}
 
-		// MARK: - المسطرة
+    // MARK: - المسطرة
 
 		/// الأسطر اللي عليها المسطرة: أسطر الآية المحددة، أو السطر اللي اختاره المستخدم
 		private func rulerTargets(in lines: [MushafLine]) -> Set<Int> {
@@ -203,15 +214,15 @@
 			return lines.firstIndex { $0.kind == .text }.map { [$0] } ?? []
 		}
 
-		private func tap(line index: Int, ayahID: String?) {
-			if viewModel.selectedAyahID != nil {
-				viewModel.clearSelection()
-			} else if viewModel.isActive(.ruler) {
-				rulerLine = index      // المسطرة تنتقل للسطر اللي انضغط
-			} else {
-				viewModel.barsVisible.toggle()
-			}
-		}
+    private func tap(line index: Int, ayahID: String?) {
+        if viewModel.selectedAyahID != nil {
+            viewModel.clearSelection()
+        } else if viewModel.isActive(.ruler) {
+            rulerLine = index      // المسطرة تنتقل للسطر اللي انضغط
+        } else {
+            viewModel.barsVisible.toggle()
+        }
+    }
 
 		/// سحب المسطرة: تنتقل لأقرب سطر آيات
 		private func moveRuler(to index: Int, in lines: [MushafLine]) {
@@ -223,54 +234,54 @@
 		}
 	}
 
-	// MARK: - السطر الصغير فوق الصفحة
+// MARK: - السطر الصغير فوق الصفحة
 
-	struct PageTopRow: View {
-		let surahName: String
-		let juz: Int
-		let fontName: String
+struct PageTopRow: View {
+    let surahName: String
+    let juz: Int
+    let fontName: String
 
-		var body: some View {
-			HStack {
-				Text(surahName)
-				Spacer()
-				Text("الجزء \(juz.arabicDigits)")
-			}
-			.font(.custom(fontName, size: 13))
-			.foregroundStyle(Color("Font").opacity(0.6))
-		}
-	}
+    var body: some View {
+        HStack {
+            Text(surahName)
+            Spacer()
+            Text("الجزء \(juz.arabicDigits)")
+        }
+        .font(.custom(fontName, size: 13))
+        .foregroundStyle(Color("Font").opacity(0.6))
+    }
+}
 
-	// MARK: - رأس السورة (مؤقت لين يجي التصميم الجديد)
+// MARK: - رأس السورة (مؤقت لين يجي التصميم الجديد)
 
-	struct SurahHeader: View {
-		let surah: Surah
-		let juz: Int
-		let uiFontName: String
-		let quranFontName: String
-		let nameSize: CGFloat
+struct SurahHeader: View {
+    let surah: Surah
+    let juz: Int
+    let uiFontName: String
+    let quranFontName: String
+    let nameSize: CGFloat
 
-		var body: some View {
-			HStack(alignment: .lastTextBaseline, spacing: 10) {
-				Text(surah.name)
-					.font(.custom(quranFontName, size: nameSize))
-					.foregroundStyle(Color("Font"))
-					.padding(.horizontal, 10)
-					.background {
-						Image("SurahOrnament")
-							.resizable()
-							.scaledToFit()
-							.frame(width: nameSize * 3.8)
-							.offset(y: 4)
-					}
+    var body: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 10) {
+            Text(surah.name)
+                .font(.custom(quranFontName, size: nameSize))
+                .foregroundStyle(Color("Font"))
+                .padding(.horizontal, 10)
+                .background {
+                    Image("SurahOrnament")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: nameSize * 3.8)
+                        .offset(y: 4)
+                }
 
-				Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")
-					.font(.custom(uiFontName, size: 11))
-					.foregroundStyle(Color("Font").opacity(0.5))
+            Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")
+                .font(.custom(uiFontName, size: 11))
+                .foregroundStyle(Color("Font").opacity(0.5))
 
-				Spacer(minLength: 0)
-			}
-			.lineLimit(1)
-			.minimumScaleFactor(0.5)
-		}
-	}
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+    }
+}

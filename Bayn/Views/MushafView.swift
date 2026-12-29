@@ -52,6 +52,8 @@
 							activeTools: viewModel.displayedTools,
 							isBookmarkEnabled: viewModel.selectedAyahID != nil,
 							isBookmarked: viewModel.isSelectedBookmarked,
+							isMicLoading: viewModel.recitation.state == .loading,
+							isMicListening: viewModel.recitation.state == .listening,
 							onTap: { tool in viewModel.tapTool(tool) }
 						)
 						.padding(.leading, 12)
@@ -75,11 +77,14 @@
 			// القارئ: الصفحة تمشي مع الكلمة اللي يقرأها
 			.onChange(of: viewModel.audio.currentAyahID) { viewModel.followReciter() }
 			.onChange(of: viewModel.audio.currentWords) { viewModel.followReciter() }
+			// المايك: نفس الشي مع الكلمة اللي يقرأها المستخدم
+			.onChange(of: viewModel.recitation.currentWordKey) { viewModel.followReciter() }
 			.onAppear { viewModel.followReciter() }
 			// أي تغيير في الإعدادات يوصل للمصحف
 			.onAppear { viewModel.reloadSettings() }
+			// (ننتظر ربع ثانية بعد آخر تغيير، عشان ما نعيد ترتيب الصفحات مع كل ضغطة وتعلق الإعدادات)
 			.onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-				.receive(on: RunLoop.main)) { _ in
+				.debounce(for: .milliseconds(250), scheduler: RunLoop.main)) { _ in
 					viewModel.reloadSettings()
 				}
 		}
