@@ -144,6 +144,9 @@ struct IndexView: View {
             .foregroundStyle(theme.fieldText)
             .submitLabel(.search)
             .autocorrectionDisabled()
+            // الكتابة تبدأ من اليمين دائمًا، حتى لو لغة الجهاز إنجليزي
+            .multilineTextAlignment(.trailing)
+            .environment(\.layoutDirection, .leftToRight)
 
             if !viewModel.searchText.isEmpty {
                 Button {
@@ -228,7 +231,7 @@ struct IndexTheme {
     // البحث
     var field: Color         { isDark ? .Parchment : .Sage.opacity(0.55) }
     var fieldText: Color     { .Moss }
-    var placeholder: String  { isDark ? "ابحثي عن سورة" : "البحث عن سورة" }
+    var placeholder: String  { "البحث عن سورة" }   // بدون صيغة مذكر أو مؤنث
 
     // القائمة
     var list: Color          { isDark ? .Fern : .Sage.opacity(0.55) }
