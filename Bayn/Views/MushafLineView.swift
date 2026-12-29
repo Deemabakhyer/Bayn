@@ -146,6 +146,14 @@
 				text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
 								  value: UIColor.clear.cgColor, range: segment.textRange)
 			}
+			// رقم الآية المحفوظة يختفي، وتحل مكانه أيقونة العلامة (تنرسم تحت)
+			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
+				let range = Self.markerRange(of: segment)
+				if range.length > 0 {
+					text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+									  value: UIColor.clear.cgColor, range: range)
+				}
+			}
 
 			if wordSpacing > 0 {
 				for (i, unit) in line.text.utf16.enumerated() where unit == 0x20 || unit == 0xA0 {
@@ -216,22 +224,26 @@
 			CTLineDraw(ctLine, context)
 			context.restoreGState()
 
-			// علامة المرجعية: أيقونة صغيرة فوق رقم الآية (علامة النهاية ۝) بدل ما تتلون الآية كلها
+			// علامة المرجعية: أيقونة مكان رقم الآية (علامة النهاية ۝) بدل ما تتلون الآية كلها
 			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
-				let markerStart = NSMaxRange(segment.textRange)
-				let markerLength = NSMaxRange(segment.fullRange) - markerStart
-				guard markerLength > 0 else { continue }   // رقم الآية مو في هذا السطر
-				let marker = segmentRect(for: NSRange(location: markerStart, length: markerLength), in: ctLine,
-										 baseline: baseline, ascent: ascent, descent: descent)
-				let size = max(9, fontSize * 0.5)
+				let range = Self.markerRange(of: segment)
+				guard range.length > 0 else { continue }   // رقم الآية مو في هذا السطر
+				let marker = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
+				let size = max(10, min(marker.width, marker.height) * 0.62)
 				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
 				guard let icon = UIImage(systemName: "bookmark.fill", withConfiguration: config)?
 					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
 				let iconRect = CGRect(x: marker.midX - icon.size.width / 2,
-									  y: marker.minY - icon.size.height * 0.75,
+									  y: marker.midY - icon.size.height / 2,
 									  width: icon.size.width, height: icon.size.height)
 				icon.draw(in: iconRect)
 			}
+		}
+
+		/// مكان رقم الآية (علامة النهاية) داخل السطر: اللي بعد نص الآية لين آخرها
+		private static func markerRange(of segment: MushafLine.Segment) -> NSRange {
+			let start = NSMaxRange(segment.textRange)
+			return NSRange(location: start, length: max(0, NSMaxRange(segment.fullRange) - start))
 		}
 
 		/// مكان جزء من النص في السطر
