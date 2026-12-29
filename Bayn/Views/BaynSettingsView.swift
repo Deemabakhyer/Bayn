@@ -3,9 +3,11 @@ import SwiftUI
 // MARK: - Shared Keys
 
 private enum BaynStorageKeys {
-	static let appearance = "bayn.appearance"
 	static let showTashkeel = "bayn.showTashkeel"
 	static let fontStyle = "bayn.fontStyle"
+	static let fontSize = "bayn.fontSize"
+	static let lineSpacing = "bayn.lineSpacing"
+	static let wordSpacing = "bayn.wordSpacing"
 }
 
 // MARK: - Fonts & Text Sources
@@ -61,9 +63,13 @@ struct BaynSettingsView: View {
 	@State private var viewModel: BaynSettingsViewModel
 	var onBack: (() -> Void)?
 
-	@AppStorage(BaynStorageKeys.appearance) private var storedAppearanceRaw: String = AppearanceMode.dark.rawValue
+	@Environment(\.colorScheme) private var colorScheme
+
 	@AppStorage(BaynStorageKeys.showTashkeel) private var storedShowTashkeel: Bool = true
 	@AppStorage(BaynStorageKeys.fontStyle) private var storedFontStyleRaw: String = QuranFontStyle.uthmani.rawValue
+	@AppStorage(BaynStorageKeys.fontSize) private var storedFontSize: Int?
+	@AppStorage(BaynStorageKeys.lineSpacing) private var storedLineSpacing: Double?
+	@AppStorage(BaynStorageKeys.wordSpacing) private var storedWordSpacing: Double?
 
 	@State private var uthmaniPreviewHeight: CGFloat?
 	@State private var maqrooCompensation: CGFloat = 1.0
@@ -81,7 +87,7 @@ struct BaynSettingsView: View {
 	}
 
 	private var fontStyle: QuranFontStyle { viewModel.state.fontStyle }
-	private var isDark: Bool { viewModel.state.appearance == .dark }
+	private var isDark: Bool { colorScheme == .dark }
 
 	private var cardTitleFontSize: CGFloat {
 		fontStyle == .readable ? 20 : 16
@@ -104,16 +110,6 @@ struct BaynSettingsView: View {
 				storedFontStyleRaw = newValue.rawValue
 				maqrooCompensation = 1.0
 				uthmaniPreviewHeight = nil
-			}
-		)
-	}
-
-	private var appearanceBinding: Binding<AppearanceMode> {
-		Binding(
-			get: { viewModel.state.appearance },
-			set: { newValue in
-				viewModel.state.appearance = newValue
-				storedAppearanceRaw = newValue.rawValue
 			}
 		)
 	}
@@ -159,18 +155,6 @@ struct BaynSettingsView: View {
 						step: 1,
 						valueText: String(format: "%.0f", viewModel.state.wordSpacing)
 					)
-					segmentedCard(
-						title: "دليل السطر",
-						options: LineGuideMode.allCases,
-						selection: $viewModel.state.lineGuide,
-						label: \.title
-					)
-					segmentedCard(
-						title: "الوضع",
-						options: AppearanceMode.allCases,
-						selection: appearanceBinding,
-						label: \.title
-					)
 				}
 				.padding(.horizontal, 20)
 				.padding(.bottom, 32)
@@ -178,19 +162,15 @@ struct BaynSettingsView: View {
 		}
 		.environment(\.layoutDirection, .leftToRight)
 		.environment(\.locale, Locale(identifier: "ar"))
-		.preferredColorScheme(isDark ? .dark : .light)
-		.onAppear {
-			if let mode = AppearanceMode(rawValue: storedAppearanceRaw) {
-				viewModel.state.appearance = mode
-			} else {
-				storedAppearanceRaw = viewModel.state.appearance.rawValue
-			}
-			if let style = QuranFontStyle(rawValue: storedFontStyleRaw) {
-				viewModel.state.fontStyle = style
-			} else {
-				storedFontStyleRaw = viewModel.state.fontStyle.rawValue
-			}
-			viewModel.state.showTashkeel = storedShowTashkeel
+		.onAppear(perform: restoreSettings)
+		.onChange(of: viewModel.state.fontSize) { _, size in
+			storedFontSize = size
+		}
+		.onChange(of: viewModel.state.lineSpacing) { _, spacing in
+			storedLineSpacing = Double(spacing)
+		}
+		.onChange(of: viewModel.state.wordSpacing) { _, spacing in
+			storedWordSpacing = Double(spacing)
 		}
 		.toolbar {
 			ToolbarItemGroup(placement: .keyboard) {
@@ -201,6 +181,26 @@ struct BaynSettingsView: View {
 				}
 			}
 		}
+	}
+
+	private func restoreSettings() {
+		if let style = QuranFontStyle(rawValue: storedFontStyleRaw) {
+			viewModel.state.fontStyle = style
+		} else {
+			storedFontStyleRaw = viewModel.state.fontStyle.rawValue
+		}
+		viewModel.state.showTashkeel = storedShowTashkeel
+
+		if let size = storedFontSize {
+			viewModel.setFontSize(size)
+		}
+		if let spacing = storedLineSpacing {
+			viewModel.state.lineSpacing = CGFloat(spacing)
+		}
+		if let spacing = storedWordSpacing {
+			viewModel.state.wordSpacing = CGFloat(spacing)
+		}
+		fontSizeDraft = viewModel.arabicFontSizeLabel
 	}
 
 	private var backgroundLayer: some View {
@@ -327,9 +327,6 @@ struct BaynSettingsView: View {
 							commitFontSizeDraft()
 						}
 					}
-					.onAppear {
-						fontSizeDraft = viewModel.arabicFontSizeLabel
-					}
 
 				Spacer()
 
@@ -379,20 +376,22 @@ struct BaynSettingsView: View {
 		fontSizeDraft = viewModel.arabicFontSizeLabel
 	}
 
-	private var formattedPreviewText: String {
+	private var formattedPreviewText: AttributedString {
 		let base = QuranTextSource.previewText(
 			fallback: viewModel.previewText,
 			showTashkeel: viewModel.state.showTashkeel,
 			fontStyle: viewModel.state.fontStyle
 		)
 
-		let step = max(0, Int(viewModel.state.wordSpacing.rounded()))
-		guard step > 0 else { return base }
-
-		let extraSpaces = String(repeating: "\u{2009}", count: step)
-		return base
-			.replacingOccurrences(of: " ", with: " \(extraSpaces)")
-			.replacingOccurrences(of: "\u{00A0}", with: "\u{00A0}\(extraSpaces)")
+		var text = AttributedString()
+		for character in base {
+			var piece = AttributedString(String(character))
+			if character == " " || character == "\u{00A0}" {
+				piece.kern = viewModel.state.wordSpacing
+			}
+			text += piece
+		}
+		return text
 	}
 
 	private func sliderCard(
@@ -510,15 +509,15 @@ private struct BurstAccent: Shape {
 
 #Preview("Dark") {
 	BaynSettingsView()
+		.preferredColorScheme(.dark)
 }
 
 #Preview("Light") {
 	BaynSettingsView(
 		initialState: BaynSettingsState(
 			fontSize: 25,
-			fontStyle: .uthmani,
-			lineGuide: .fullLine,
-			appearance: .light
+			fontStyle: .uthmani
 		)
 	)
+	.preferredColorScheme(.light)
 }
