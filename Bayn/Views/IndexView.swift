@@ -11,6 +11,9 @@ struct IndexView: View {
 
     @State private var viewModel: IndexViewModel
     @Environment(\.colorScheme) private var colorScheme
+    /// الخط من الإعدادات: مقروء إذا اختاره المستخدم، وإلا ثمانية
+    @AppStorage("bayn.fontStyle") private var fontStyleRaw: String = QuranFontStyle.uthmani.rawValue
+    private var fontStyle: QuranFontStyle { QuranFontStyle(rawValue: fontStyleRaw) ?? .uthmani }
 
     /// ينقل للمصحف بعد ما نختار سورة
     private let onOpenMushaf: () -> Void
@@ -47,7 +50,7 @@ struct IndexView: View {
 
     private var title: some View {
         Text("الفهرس")
-            .appFont(.thmanyahBold, size: 34)
+            .font(AppFont.bayn(.thmanyahBold, size: 34, style: fontStyle))
             .foregroundStyle(theme.text)
             .background(alignment: .trailing) {
                 IndexTitleBurst()
@@ -74,17 +77,17 @@ struct IndexView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("أكمل من حيث توقفت")
-                        .appFont(.thmanyahRegular, size: 13)
+                        .font(AppFont.bayn(.thmanyahRegular, size: 13, style: fontStyle))
                         .foregroundStyle(theme.cardCaption)
 
                     Text(reading.title)
-                        .appFont(.thmanyahBold, size: 22)
+                        .font(AppFont.bayn(.thmanyahBold, size: 22, style: fontStyle))
                         .foregroundStyle(Color.Parchment)
 
                     Spacer(minLength: 14)
 
                     Text(reading.progress)
-                        .appFont(.thmanyahMedium, size: 12)
+                        .font(AppFont.bayn(.thmanyahMedium, size: 12, style: fontStyle))
                         .foregroundStyle(Color.Moss)
                         .frame(width: 124, height: 32)
                         .background(Capsule().fill(theme.chip))
@@ -140,7 +143,7 @@ struct IndexView: View {
                 text: $viewModel.searchText,
                 prompt: Text(theme.placeholder).foregroundStyle(theme.fieldText.opacity(0.55))
             )
-            .appFont(.thmanyahRegular, size: 15)
+            .font(AppFont.bayn(.thmanyahRegular, size: 15, style: fontStyle))
             .foregroundStyle(theme.fieldText)
             .submitLabel(.search)
             .autocorrectionDisabled()
@@ -169,7 +172,7 @@ struct IndexView: View {
             Image(systemName: "text.magnifyingglass")
                 .font(.system(size: 28, weight: .light))
             Text("ما لقينا سورة بهذا الاسم")
-                .appFont(.thmanyahMedium, size: 15)
+                .font(AppFont.bayn(.thmanyahMedium, size: 15, style: fontStyle))
         }
         .foregroundStyle(theme.secondaryText)
         .frame(maxWidth: .infinity)
@@ -187,7 +190,7 @@ struct IndexView: View {
                     viewModel.open(surah)
                     onOpenMushaf()
                 } label: {
-                    IndexSurahRow(surah: surah, theme: theme)
+                    IndexSurahRow(surah: surah, theme: theme, fontStyle: fontStyle)
                 }
                 .buttonStyle(.plain)
 
@@ -245,23 +248,24 @@ struct IndexTheme {
 private struct IndexSurahRow: View {
     let surah: Surah
     let theme: IndexTheme
+    var fontStyle: QuranFontStyle = .uthmani
 
     var body: some View {
         HStack(spacing: 14) {
             Text(surah.number.arabicDigits)
-                .appFont(.thmanyahMedium, size: 14)
+                .font(AppFont.bayn(.thmanyahMedium, size: 14, style: fontStyle))
                 .foregroundStyle(theme.numberText)
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(theme.numberCircle))
 
             Text(surah.name)
-                .appFont(.maqroo, size: 21)
+                .font(AppFont.bayn(.thmanyahRegular, size: 21, style: fontStyle))
                 .foregroundStyle(theme.text)
 
             Spacer()
 
             Text("\(surah.ayahCount.arabicDigits) آية")
-                .appFont(.thmanyahRegular, size: 12)
+                .font(AppFont.bayn(.thmanyahRegular, size: 12, style: fontStyle))
                 .foregroundStyle(theme.secondaryText)
         }
         .padding(.horizontal, 16)
@@ -336,4 +340,11 @@ private struct IndexOpenBook: Shape {
     IndexView(mushaf: MushafViewModel())
         .environment(\.layoutDirection, .rightToLeft)
         .preferredColorScheme(.dark)
+}
+
+extension AppFont {
+    /// ثمانية بالوزن المطلوب، أو مقروء إذا اختاره المستخدم من الإعدادات
+    static func bayn(_ font: AppFont, size: CGFloat, style: QuranFontStyle) -> Font {
+        style == .readable ? AppFont.maqroo.font(size: size) : font.font(size: size)
+    }
 }

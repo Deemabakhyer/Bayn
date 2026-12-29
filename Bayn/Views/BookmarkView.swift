@@ -18,20 +18,23 @@ struct BookmarkTheme {
     var text: Color { isDark ? .Parchment : .Moss }
     var accent: Color { isDark ? .Lilac : .Mauve }
     
-    // Regular card
-    var card: Color { isDark ? .Fern : .white.opacity(0.7) }
-    var label: Color { isDark ? .Parchment : .Moss.opacity(0.5) }
-    
-    // Latest card
-    var latestCard: Color { .Mauve }
-    var latestText: Color { .Parchment }
-    var latestIcon: Color { isDark ? .Parchment : .white }
-    var latestDetail: Color { isDark ? .Parchment : .Lilac }
+    // Card: كل المرجعيات بنفس اللون (نفس ألوان كروت الفهرس والإعدادات)
+    var card: Color { isDark ? .Fern : .Sage.opacity(0.55) }
+    var label: Color { isDark ? .Parchment.opacity(0.75) : .Moss.opacity(0.55) }
 }
 
 extension Font {
     static func maqroo(_ size: CGFloat, relativeTo style: TextStyle) -> Font {
         .custom("Maqroo-Regular", size: size, relativeTo: style)
+    }
+
+    /// خط الواجهة حسب الإعدادات: مقروء إذا اختاره المستخدم، وإلا ثمانية
+    static func bayn(_ size: CGFloat, relativeTo style: TextStyle, fontStyle: QuranFontStyle,
+                     bold: Bool = false) -> Font {
+        switch fontStyle {
+        case .readable: .custom("Maqroo-Regular", size: size, relativeTo: style)
+        case .uthmani:  .custom(bold ? "thmanyahsans-Bold" : "thmanyahsans-Regular", size: size, relativeTo: style)
+        }
     }
 }
 
@@ -40,7 +43,10 @@ struct BookmarksView: View {
     var viewModel: MushafViewModel
     var onOpen: () -> Void = {}
     @Environment(\.colorScheme) private var colorScheme
-    
+    @AppStorage("bayn.fontStyle") private var fontStyleRaw: String = QuranFontStyle.uthmani.rawValue
+
+    private var fontStyle: QuranFontStyle { QuranFontStyle(rawValue: fontStyleRaw) ?? .uthmani }
+
     private var theme: BookmarkTheme {
         BookmarkTheme(isDark: colorScheme == .dark)
     }
@@ -82,7 +88,7 @@ struct BookmarksView: View {
     private var title: some View {
         Text("المرجعيات")
             .offset(x: -10, y: -19)
-            .font(.maqroo(35, relativeTo: .largeTitle))
+            .font(.bayn(35, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
             .foregroundStyle(theme.text)
             .background { ornament }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,7 +114,7 @@ struct BookmarksView: View {
                 viewModel.openBookmark(bookmark.id)
                 onOpen()
             } label: {
-                BookmarkCard(bookmark: bookmark, theme: theme)
+                BookmarkCard(bookmark: bookmark, theme: theme, fontStyle: fontStyle)
             }
             .buttonStyle(.plain)
         }
@@ -124,11 +130,11 @@ struct BookmarksView: View {
                 .accessibilityHidden(true)
             
             Text("لا توجد مرجعيات محفوظة")
-                .font(.maqroo(20, relativeTo: .title3))
+                .font(.bayn(20, relativeTo: .title3, fontStyle: fontStyle))
                 .foregroundStyle(theme.text)
             
             Text("لحفظ آية، اضغط عليها مطولًا ثم اختر أيقونة العلامة")
-                .font(.maqroo(14, relativeTo: .subheadline))
+                .font(.bayn(14, relativeTo: .subheadline, fontStyle: fontStyle))
                 .foregroundStyle(theme.text.opacity(0.6))
                 .multilineTextAlignment(.center)
         }
@@ -140,44 +146,34 @@ struct BookmarksView: View {
 struct BookmarkCard: View {
     let bookmark: Bookmark
     let theme: BookmarkTheme
-    
-    private var latest: Bool { bookmark.isLatest }
-    
+    var fontStyle: QuranFontStyle = .uthmani
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            
+
             Text(bookmark.text)
-                .font(.maqroo(20, relativeTo: .body))
-                .foregroundStyle(latest ? theme.latestText : theme.text)
+                .font(.bayn(20, relativeTo: .body, fontStyle: fontStyle))
+                .foregroundStyle(theme.text)
                 .lineSpacing(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(20)
-        .background(latest ? theme.latestCard : theme.card,
-                    in: RoundedRectangle(cornerRadius: 28))
+        .background(theme.card, in: RoundedRectangle(cornerRadius: 28))
         .accessibilityElement(children: .combine)
-        .accessibilityValue(latest ? "أحدث مرجعية" : "")
     }
-    
+
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: "bookmark.fill")
-                .foregroundStyle(latest ? theme.latestIcon : theme.accent)
+                .foregroundStyle(theme.accent)
                 .accessibilityHidden(true)
-            
+
             Text("\(bookmark.surah) · الآية \(bookmark.ayahNumber.arabicDigits)")
-                .font(.maqroo(13, relativeTo: .caption))
-                .foregroundStyle(latest ? theme.latestDetail : theme.label)
-            
+                .font(.bayn(13, relativeTo: .caption, fontStyle: fontStyle))
+                .foregroundStyle(theme.label)
+
             Spacer()
-            
-            if latest {
-                Image(systemName: "sparkle")
-                    .font(.caption)
-                    .foregroundStyle(theme.latestDetail)
-                    .accessibilityHidden(true)
-            }
         }
     }
 }

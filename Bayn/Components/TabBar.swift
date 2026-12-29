@@ -122,12 +122,10 @@ struct RootView: View {
     private var settingsScreen: some View {
 
         NavigationStack {
-            BaynSettingsView(
+			BaynSettingsView(
                 initialState: BaynSettingsState(
                     fontSize: 25,
                     fontStyle: .uthmani,
-                    lineGuide: .fullLine,
-                    appearance: .light
                 ),
                 onBack: { router.isShowingSettings = false }
             )
