@@ -53,6 +53,9 @@ struct MushafLineView: UIViewRepresentable {
     /// الكلمة اللي ينطقها القارئ الحين
     let spokenAyahID: String?
     let spokenWords: Range<Int>?
+    /// المايك: الكلمات الغلط (أحمر)، والكلمات اللي قرأها (تظهر مع العين). رقم الكلمة داخل الآية
+    var wrongWords: [String: Set<Int>] = [:]
+    var revealedWords: [String: Set<Int>] = [:]
 
     /// المسطرة شغالة: السحب لفوق وتحت ينقلها
     let rulerDragEnabled: Bool
@@ -80,6 +83,8 @@ struct MushafLineView: UIViewRepresentable {
         view.highlightedIDs = highlightedIDs
         view.spokenAyahID = spokenAyahID
         view.spokenWords = spokenWords
+        view.wrongWords = wrongWords
+        view.revealedWords = revealedWords
         view.onTap = onTap
         view.onLongPress = onLongPress
         view.rulerDragEnabled = rulerDragEnabled
@@ -99,6 +104,8 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
     var highlightedIDs: Set<String> = []
     var spokenAyahID: String?
     var spokenWords: Range<Int>?
+    var wrongWords: [String: Set<Int>] = [:]
+    var revealedWords: [String: Set<Int>] = [:]
     var onTap: ((String?) -> Void)?
     var onLongPress: ((String) -> Void)?
     var rulerDragEnabled = false
@@ -134,9 +141,23 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
         // النص (والآيات المخفية بلون شفاف)
         let text = NSMutableAttributedString(attributedString:
             MushafLayout.attributed(line.text, fontName: fontName, fontSize: fontSize, color: textColor.cgColor))
-        for segment in line.segments where hiddenIDs.contains(segment.ayahID) {
-            text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
-                              value: UIColor.clear.cgColor, range: segment.textRange)
+        let ns = line.text as NSString
+        let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+        for segment in line.segments {
+            let wrong = wrongWords[segment.ayahID] ?? []
+            let revealed = revealedWords[segment.ayahID] ?? []
+            let hidden = hiddenIDs.contains(segment.ayahID)
+            guard hidden || !wrong.isEmpty else { continue }
+            for (offset, range) in MushafLine.wordRanges(in: segment.textRange, of: ns).enumerated() {
+                let word = segment.firstWord + offset
+                if hidden && !revealed.contains(word) {
+                    // مخفية بالعين وما قرأها للحين
+                    text.addAttribute(colorKey, value: UIColor.clear.cgColor, range: range)
+                } else if wrong.contains(word) {
+                    // قرأها غلط
+                    text.addAttribute(colorKey, value: UIColor.systemRed.cgColor, range: range)
+                }
+            }
         }
 
         var ctLine = CTLineCreateWithAttributedString(text)
@@ -169,8 +190,8 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
         }
 
         // الكلمة اللي ينطقها القارئ
-        if let id = spokenAyahID, let words = spokenWords, !hiddenIDs.contains(id) {
-            let ns = line.text as NSString
+        if let id = spokenAyahID, let words = spokenWords,
+           !hiddenIDs.contains(id) || words.allSatisfy({ revealedWords[id]?.contains($0) == true }) {
             for segment in line.segments where segment.ayahID == id {
                 let from = max(words.lowerBound, segment.firstWord) - segment.firstWord
                 let to = min(words.upperBound, segment.firstWord + segment.wordCount) - segment.firstWord
@@ -185,12 +206,28 @@ final class LineDrawingView: UIView, UIGestureRecognizerDelegate {
             }
         }
 
-        // غطاء العين: لكل آية غطاء لحالها، والعلامة ۝ تبقى ظاهرة
+        // غطاء العين: لكل آية غطاء لحالها، والعلامة ۝ تبقى ظاهرة.
+        // مع المايك: الكلمات اللي قرأها تنكشف، والغطاء يبقى على الباقي
         for segment in line.segments where hiddenIDs.contains(segment.ayahID) && segment.textRange.length > 0 {
-            let r = segmentRect(for: segment.textRange, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
-                .insetBy(dx: 2, dy: 2)
-            secondary.setFill()
-            UIBezierPath(roundedRect: r, cornerRadius: min(12, r.height / 2)).fill()
+            let revealed = revealedWords[segment.ayahID] ?? []
+            var runs: [NSRange] = []
+            var current: NSRange?
+            for (offset, range) in MushafLine.wordRanges(in: segment.textRange, of: ns).enumerated() {
+                if revealed.contains(segment.firstWord + offset) {
+                    if let c = current { runs.append(c); current = nil }
+                } else if let c = current {
+                    current = NSRange(location: c.location, length: NSMaxRange(range) - c.location)
+                } else {
+                    current = range
+                }
+            }
+            if let c = current { runs.append(c) }
+            for run in runs {
+                let r = segmentRect(for: run, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
+                    .insetBy(dx: 2, dy: 2)
+                secondary.setFill()
+                UIBezierPath(roundedRect: r, cornerRadius: min(12, r.height / 2)).fill()
+            }
         }
 
         // رسم السطر

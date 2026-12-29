@@ -51,6 +51,8 @@ struct MushafView: View {
                         activeTools: viewModel.displayedTools,
                         isBookmarkEnabled: viewModel.selectedAyahID != nil,
                         isBookmarked: viewModel.isSelectedBookmarked,
+                        isMicLoading: viewModel.recitation.state == .loading,
+                        isMicListening: viewModel.recitation.state == .listening,
                         onTap: { tool in viewModel.tapTool(tool) }
                     )
                     .padding(.leading, 12)
@@ -74,6 +76,8 @@ struct MushafView: View {
         // القارئ: الصفحة تمشي مع الكلمة اللي يقرأها
         .onChange(of: viewModel.audio.currentAyahID) { viewModel.followReciter() }
         .onChange(of: viewModel.audio.currentWords) { viewModel.followReciter() }
+        // المايك: نفس الشي مع الكلمة اللي يقرأها المستخدم
+        .onChange(of: viewModel.recitation.currentWordKey) { viewModel.followReciter() }
         .onAppear { viewModel.followReciter() }
     }
 }
