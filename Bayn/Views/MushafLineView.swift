@@ -52,6 +52,8 @@
 		let textColorName: String
 		let hiddenIDs: Set<String>
 		let highlightedIDs: Set<String>
+		/// الآيات المحفوظة في المرجعيات: يطلع فوق رقمها أيقونة علامة
+		let bookmarkedIDs: Set<String>
 		/// الكلمة اللي ينطقها القارئ الحين
 		let spokenAyahID: String?
 		let spokenWords: Range<Int>?
@@ -81,6 +83,7 @@
 			view.textColorName = textColorName
 			view.hiddenIDs = hiddenIDs
 			view.highlightedIDs = highlightedIDs
+			view.bookmarkedIDs = bookmarkedIDs
 			view.spokenAyahID = spokenAyahID
 			view.spokenWords = spokenWords
 			view.onTap = onTap
@@ -101,6 +104,7 @@
 		var textColorName = "Font"
 		var hiddenIDs: Set<String> = []
 		var highlightedIDs: Set<String> = []
+		var bookmarkedIDs: Set<String> = []
 		var spokenAyahID: String?
 		var spokenWords: Range<Int>?
 		var onTap: ((String?) -> Void)?
@@ -141,6 +145,14 @@
 			for segment in line.segments where hiddenIDs.contains(segment.ayahID) {
 				text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
 								  value: UIColor.clear.cgColor, range: segment.textRange)
+			}
+			// رقم الآية المحفوظة يختفي، وتحل مكانه أيقونة العلامة (تنرسم تحت)
+			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
+				let range = Self.markerRange(of: segment)
+				if range.length > 0 {
+					text.addAttribute(NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+									  value: UIColor.clear.cgColor, range: range)
+				}
 			}
 
 			if wordSpacing > 0 {
@@ -211,6 +223,27 @@
 			context.textPosition = CGPoint(x: originX, y: bounds.height - baseline)
 			CTLineDraw(ctLine, context)
 			context.restoreGState()
+
+			// علامة المرجعية: أيقونة مكان رقم الآية (علامة النهاية ۝) بدل ما تتلون الآية كلها
+			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
+				let range = Self.markerRange(of: segment)
+				guard range.length > 0 else { continue }   // رقم الآية مو في هذا السطر
+				let marker = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
+				let size = max(10, min(marker.width, marker.height) * 0.62)
+				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+				guard let icon = UIImage(systemName: "bookmark.fill", withConfiguration: config)?
+					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
+				let iconRect = CGRect(x: marker.midX - icon.size.width / 2,
+									  y: marker.midY - icon.size.height / 2,
+									  width: icon.size.width, height: icon.size.height)
+				icon.draw(in: iconRect)
+			}
+		}
+
+		/// مكان رقم الآية (علامة النهاية) داخل السطر: اللي بعد نص الآية لين آخرها
+		private static func markerRange(of segment: MushafLine.Segment) -> NSRange {
+			let start = NSMaxRange(segment.textRange)
+			return NSRange(location: start, length: max(0, NSMaxRange(segment.fullRange) - start))
 		}
 
 		/// مكان جزء من النص في السطر

@@ -146,6 +146,7 @@
 						textColorName: darkCard ? "Primary" : "Font",
 						hiddenIDs: viewModel.hiddenIDs(on: page),
 						highlightedIDs: highlighted,
+						bookmarkedIDs: viewModel.bookmarks,
 						spokenAyahID: viewModel.audio.currentAyahID,
 						spokenWords: viewModel.audio.currentWords,
 						// في الوضع المتمرر السحب للتمرير، والمسطرة تنتقل بالضغط
@@ -171,12 +172,11 @@
 			}
 		}
 
-		/// الآيات الملونة: المحددة واللي عليها علامة (إذا المسطرة مطفية)
+		/// الآية الملونة: المحددة بس (اللي عليها علامة تطلع لها أيقونة على رقمها بدل التلوين)
 		private var highlighted: Set<String> {
 			guard !viewModel.isActive(.ruler) else { return [] }
-			var ids = viewModel.bookmarks
-			if let selected = viewModel.selectedAyahID { ids.insert(selected) }
-			return ids
+			if let selected = viewModel.selectedAyahID { return [selected] }
+			return []
 		}
 
 		private func spokenLine(in lines: [MushafLine]) -> Int? {
