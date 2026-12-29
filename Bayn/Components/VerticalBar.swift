@@ -57,7 +57,7 @@ struct VerticalBar: View {
             }
         }
         .padding(6)
-        .glassEffect(.regular.tint(Color.white.opacity(0.55)), in: .capsule)
+        .glassEffect(.regular, in: .capsule) // بدون tint أبيض، يتكيف مع الوضع الداكن
         .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
     }
 
