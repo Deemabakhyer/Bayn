@@ -52,6 +52,8 @@
 		let textColorName: String
 		let hiddenIDs: Set<String>
 		let highlightedIDs: Set<String>
+		/// الآيات المحفوظة في المرجعيات: يطلع فوق رقمها أيقونة علامة
+		let bookmarkedIDs: Set<String>
 		/// الكلمة اللي ينطقها القارئ الحين
 		let spokenAyahID: String?
 		let spokenWords: Range<Int>?
@@ -81,6 +83,7 @@
 			view.textColorName = textColorName
 			view.hiddenIDs = hiddenIDs
 			view.highlightedIDs = highlightedIDs
+			view.bookmarkedIDs = bookmarkedIDs
 			view.spokenAyahID = spokenAyahID
 			view.spokenWords = spokenWords
 			view.onTap = onTap
@@ -101,6 +104,7 @@
 		var textColorName = "Font"
 		var hiddenIDs: Set<String> = []
 		var highlightedIDs: Set<String> = []
+		var bookmarkedIDs: Set<String> = []
 		var spokenAyahID: String?
 		var spokenWords: Range<Int>?
 		var onTap: ((String?) -> Void)?
@@ -211,6 +215,23 @@
 			context.textPosition = CGPoint(x: originX, y: bounds.height - baseline)
 			CTLineDraw(ctLine, context)
 			context.restoreGState()
+
+			// علامة المرجعية: أيقونة صغيرة فوق رقم الآية (علامة النهاية ۝) بدل ما تتلون الآية كلها
+			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
+				let markerStart = NSMaxRange(segment.textRange)
+				let markerLength = NSMaxRange(segment.fullRange) - markerStart
+				guard markerLength > 0 else { continue }   // رقم الآية مو في هذا السطر
+				let marker = segmentRect(for: NSRange(location: markerStart, length: markerLength), in: ctLine,
+										 baseline: baseline, ascent: ascent, descent: descent)
+				let size = max(9, fontSize * 0.5)
+				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+				guard let icon = UIImage(systemName: "bookmark.fill", withConfiguration: config)?
+					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
+				let iconRect = CGRect(x: marker.midX - icon.size.width / 2,
+									  y: marker.minY - icon.size.height * 0.75,
+									  width: icon.size.width, height: icon.size.height)
+				icon.draw(in: iconRect)
+			}
 		}
 
 		/// مكان جزء من النص في السطر
