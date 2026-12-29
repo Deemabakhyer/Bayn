@@ -14,40 +14,13 @@ enum QuranFontStyle: String, CaseIterable, Identifiable, Equatable {
 	}
 }
 
-enum LineGuideMode: String, CaseIterable, Identifiable, Equatable {
-	case wordByWord
-	case fullLine
-
-	var id: String { rawValue }
-
-	var title: String {
-		switch self {
-		case .wordByWord: "بالكلمة"
-		case .fullLine: "سطر كامل"
-		}
-	}
-}
-
-enum AppearanceMode: String, CaseIterable, Identifiable, Equatable {
-	case dark
-	case light
-
-	var id: String { rawValue }
-
-	var title: String {
-		switch self {
-		case .dark: "داكن"
-		case .light: "فاتح"
-		}
-	}
-}
-
 struct BaynSettingsState: Equatable {
+	/// القيمة اللي عندها المصحف يبقى على صفحة الـ١٥ سطر
+	static let defaultFontSize = 25
+
 	var lineSpacing: CGFloat = 0
 	var wordSpacing: CGFloat = 0
 	var showTashkeel: Bool = true
-	var fontSize: Int = 25
+	var fontSize: Int = BaynSettingsState.defaultFontSize
 	var fontStyle: QuranFontStyle = .readable
-	var lineGuide: LineGuideMode = .fullLine
-	var appearance: AppearanceMode = .dark
 }

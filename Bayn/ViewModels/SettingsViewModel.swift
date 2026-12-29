@@ -21,10 +21,6 @@
 			state.fontSize.formatted(.number.locale(Locale(identifier: "ar")))
 		}
 
-		var preferredColorScheme: ColorScheme {
-			state.appearance == .dark ? .dark : .light
-		}
-
 		func decrementFontSize() {
 			guard state.fontSize > minFontSize else { return }
 			state.fontSize -= 1
