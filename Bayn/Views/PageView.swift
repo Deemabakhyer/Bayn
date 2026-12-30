@@ -97,20 +97,36 @@ import SwiftUI
 							viewModel.barsVisible = false
 						}
 					}
-					// الصفحة تمشي مع القارئ
+					// الصفحة (والمسطرة) تمشي مع القارئ
 					.onChange(of: viewModel.audio.currentWords) {
 						guard let index = spokenLine(in: lines) else { return }
+						followRuler(to: index)
 						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
 					}
 					// ونفس الشي مع المايك
 					.onChange(of: viewModel.recitation.currentWordKey) {
 						guard let index = spokenLine(in: lines) else { return }
+						followRuler(to: index)
 						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
 					}
 				}
 			} else {
-				rows(page.lines.map { viewModel.displayLine($0) })
+				let lines = page.lines.map { viewModel.displayLine($0) }
+				rows(lines)
+					// المسطرة تمشي مع القارئ والمايك
+					.onChange(of: viewModel.audio.currentWords) {
+						if let index = spokenLine(in: lines) { followRuler(to: index) }
+					}
+					.onChange(of: viewModel.recitation.currentWordKey) {
+						if let index = spokenLine(in: lines) { followRuler(to: index) }
+					}
 			}
+		}
+
+		/// المسطرة تنتقل للسطر اللي يقرأه القارئ أو المستخدم (إذا ما فيه آية محددة)
+		private func followRuler(to index: Int) {
+			guard viewModel.isActive(.ruler), viewModel.selectedAyahID == nil, rulerLine != index else { return }
+			withAnimation(.smooth(duration: 0.25)) { rulerLine = index }
 		}
 
 		private func rows(_ lines: [MushafLine]) -> some View {
