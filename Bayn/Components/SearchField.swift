@@ -71,22 +71,13 @@ struct SearchField: View {
                         .buttonStyle(.plain)
                     }
 
-                    // عدد النتائج
-                    if query.count >= 2, ayahs.total > 0 {
-                        Text(ayahs.approximate
-                             ? "ما لقينا نفس الكتابة، هذي \(resultsLabel(ayahs.total)) قريبة منها"
-                             : resultsLabel(ayahs.total))
+                    // عدد النتائج (أو رسالة توضح وش يسوي)
+                    if let status = statusText(query: query, total: ayahs.total,
+                                               approximate: ayahs.approximate, hasSurahs: !surahs.isEmpty) {
+                        Text(status)
                             .font(.custom(viewModel.uiFontName, size: 15))
-                            .foregroundStyle(Color("Font").opacity(0.75))
+                            .foregroundStyle(Color("Font").opacity(0.7))
                             .padding(.top, surahs.isEmpty ? 0 : 6)
-                    } else if query.count == 1 {
-                        Text("اكتب حرفين أو أكثر")
-                            .font(.custom(viewModel.uiFontName, size: 15))
-                            .foregroundStyle(Color("Font").opacity(0.6))
-                    } else if query.count >= 2, surahs.isEmpty {
-                        Text("ما فيه نتائج، جرب كلمة ثانية من الآية")
-                            .font(.custom(viewModel.uiFontName, size: 15))
-                            .foregroundStyle(Color("Font").opacity(0.6))
                     }
 
                     // الآيات
@@ -164,6 +155,16 @@ struct SearchField: View {
 
     // MARK: - النصوص
 
+    private func statusText(query: String, total: Int, approximate: Bool, hasSurahs: Bool) -> String? {
+        if query.count >= 2, total > 0 {
+            let label = resultsLabel(total)
+            return approximate ? "ما لقينا نفس الكتابة، هذي \(label) قريبة منها" : label
+        }
+        if query.count == 1 { return "اكتب حرفين أو أكثر" }
+        if query.count >= 2, !hasSurahs { return "ما فيه نتائج، جرب كلمة ثانية من الآية" }
+        return nil
+    }
+
     /// «نتيجة واحدة / نتيجتان / ٣ نتائج / ١١ نتيجة» + من وين
     private func resultsLabel(_ count: Int) -> String {
         let number: String
@@ -178,12 +179,13 @@ struct SearchField: View {
 
     /// الآية بخط المصحف، والكلمة اللي انبحث عنها ملونة.
     /// البحث يصير بالنص الإملائي، والكلمة تتلون في النص العثماني بنفس ترتيبها في الآية
-    private func highlightedAyah(_ ayah: Ayah, query: String, approximate: Bool = false) -> AttributedString {
+    private func highlightedAyah(_ ayah: Ayah, query rawQuery: String, approximate: Bool = false) -> AttributedString {
         let shownWords = ayah.text.split(separator: " ").map(String.init)
         // النتائج القريبة: نقارن بعد ما نجمع الحروف المتشابهة
-        let key: (String) -> String = approximate ? MushafViewModel.looseKey : MushafViewModel.normalize
-        let searchWords = ayah.simpleText.split(separator: " ").map { key(String($0)) }
-        let query = approximate ? MushafViewModel.looseKey(query) : query
+        let searchWords: [String] = ayah.simpleText.split(separator: " ").map { word in
+            approximate ? MushafViewModel.looseKey(String(word)) : MushafViewModel.normalize(String(word))
+        }
+        let query: String = approximate ? MushafViewModel.looseKey(rawQuery) : rawQuery
         let queryCount = max(1, query.split(separator: " ").count)
 
         // الكلمات اللي فيها البحث
