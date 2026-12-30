@@ -62,7 +62,7 @@ import SwiftUI
 				// تحت: رقم الصفحة
 				Text(page.number.arabicDigits)
 					.font(.custom(viewModel.uiFontName, size: 13))
-					.foregroundStyle(Color("Font").opacity(0.6))
+					.foregroundStyle(Color("Font").opacity(0.75))
 					.frame(height: MushafLayout.bottomArea)
 			}
 			.padding(.horizontal, MushafLayout.sidePadding)
@@ -248,7 +248,7 @@ struct PageTopRow: View {
             Text("الجزء \(juz.arabicDigits)")
         }
         .font(.custom(fontName, size: 13))
-        .foregroundStyle(Color("Font").opacity(0.6))
+        .foregroundStyle(Color("Font").opacity(0.8))
     }
 }
 
@@ -268,16 +268,18 @@ struct SurahHeader: View {
                 .foregroundStyle(Color("Font"))
                 .padding(.horizontal, 10)
                 .background {
+                    // الزخرفة خفيفة عشان ما تغطي على اسم السورة (التباين)
                     Image("SurahOrnament")
                         .resizable()
                         .scaledToFit()
                         .frame(width: nameSize * 3.8)
                         .offset(y: 4)
+                        .opacity(0.55)
                 }
 
             Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")
-                .font(.custom(uiFontName, size: 11))
-                .foregroundStyle(Color("Font").opacity(0.5))
+                .font(.custom(uiFontName, size: 12))
+                .foregroundStyle(Color("Font").opacity(0.8))
 
             Spacer(minLength: 0)
         }
