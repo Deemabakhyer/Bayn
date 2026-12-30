@@ -67,9 +67,9 @@ struct BookmarksView: View {
     
     var body: some View {
         ScrollView {
-            VStack(spacing: 15) {
+            VStack(spacing: 16,) {
                 title
-                
+                    .padding(.bottom, 20) 
                 if bookmarks.isEmpty {
                     emptyState
                 } else {
@@ -87,12 +87,13 @@ struct BookmarksView: View {
     // MARK: - Title
     private var title: some View {
         Text("المرجعيات")
-            .offset(x: -10, y: -19)
-            .font(.bayn(35, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
+            .offset(x: 21, y: -13)
+            .font(.bayn(30, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
             .foregroundStyle(theme.text)
             .background { ornament }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
+            .environment(\.layoutDirection, .rightToLeft)
     }
     
     private var ornament: some View {
@@ -101,9 +102,9 @@ struct BookmarksView: View {
             .resizable()
             .scaledToFit()
             .foregroundStyle(theme.accent)
-            .frame(width: 139, height: 80)
+            .frame(width: 139, height: 100)
             .opacity(0.15)
-            .offset(x: -15, y: -18)
+            .offset(x: 26, y: 3)
             .accessibilityHidden(true)
     }
     

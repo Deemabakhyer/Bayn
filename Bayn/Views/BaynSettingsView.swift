@@ -221,38 +221,50 @@ struct BaynSettingsView: View {
     }
 
     private var headerBar: some View {
-        HStack(alignment: .center) {
+        HStack {
             BackButton()
                 .simultaneousGesture(
                     TapGesture().onEnded {
                         onBack?()
                     }
                 )
+                .offset(y: -19)   // بمستوى العنوان
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("الإعدادات")
-                    .font(AppFont.ui(size: fontStyle == .readable ? 38 : 32, style: fontStyle))
-                    .foregroundStyle(primaryText)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .multilineTextAlignment(.trailing)
-                    .background(alignment: .top) {
-                        BurstAccent()
-                            .stroke(accent.opacity(0.6), lineWidth: 1)
-                            .frame(width: 96, height: 54)
-                            .offset(y: -14)
-                    }
-
-                Capsule()
-                    .fill(accent.opacity(0.8))
-                    .frame(width: 170, height: 2.5)
-            }
+            title
         }
         .frame(maxWidth: .infinity)
         .navigationBarBackButtonHidden(true)
     }
+    
+    
+    
+    
+    private var title: some View {
+        Text("الاعدادات")
+            .offset(x: 21, y: -13)
+            .font(.bayn(30, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
+            .foregroundStyle(primaryText)
+            .accessibilityAddTraits(.isHeader)
+            .background(ornament)
+            .environment(\.layoutDirection, .rightToLeft)
+    }
 
+
+    private var ornament: some View {
+        Image("SurahOrnament")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(accent)
+            .frame(width: 139, height: 100)
+            .opacity(0.15)
+            .offset(x: 26, y: 3)
+            .accessibilityHidden(true)
+    }
+    
+    
     private var fontSizeCard: some View {
         let baseSize = CGFloat(viewModel.state.fontSize)
         let previewFontSize = fontStyle == .readable ? baseSize * maqrooCompensation : baseSize
@@ -491,25 +503,8 @@ private extension String {
     }
 }
 
-private struct BurstAccent: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let center = CGPoint(x: rect.midX, y: rect.maxY)
-        let rays = 19
-        for i in 0..<rays {
-            let angle = Double.pi + (Double(i) / Double(rays - 1)) * Double.pi
-            let inner: CGFloat = 6
-            let outer: CGFloat = (i % 2 == 0)
-                ? min(rect.width * 0.48, rect.height * 0.92)
-                : min(rect.width * 0.34, rect.height * 0.65)
-            let start = CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner)
-            let end = CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer)
-            path.move(to: start)
-            path.addLine(to: end)
-        }
-        return path
-    }
-}
+
+
 
 #Preview("Dark") {
     BaynSettingsView()

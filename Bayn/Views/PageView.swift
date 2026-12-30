@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-	/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
+/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
 	struct PageView: View {
 
     let page: Page
@@ -41,18 +41,20 @@ import SwiftUI
 		var body: some View {
 			VStack(spacing: 0) {
 
-            // فوق: اسم السورة والجزء (إلا أول صفحة من السورة، فيها الزخرفة)
-            Group {
-                if page.lines.first?.kind != .surahTitle,
-                   let sura = page.lines.first(where: { $0.kind == .text })?.sura,
-                   let surah = viewModel.surah(sura) {
-                    PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(height: MushafLayout.topArea)
-
+                // فوق: رأس السورة إذا بدأت من أول الصفحة، وإلا اسم السورة والجزء
+                           ZStack {
+                               if page.lines.first?.kind == .surahTitle,
+                                  let sura = page.lines.first?.sura,
+                                  let surah = viewModel.surah(sura) {
+                                   SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
+                                               quranFontName: viewModel.quranFontName, nameSize: 30)
+                               } else if let sura = page.lines.first(where: { $0.kind == .text })?.sura,
+                                         let surah = viewModel.surah(sura) {
+                                   PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
+                               }
+                           }
+                           .frame(maxWidth: .infinity)
+                           .frame(height: page.lines.first?.kind == .surahTitle ? 56 : MushafLayout.topArea)
 				// الأسطر
 				GeometryReader { geo in
 					content(width: geo.size.width, height: geo.size.height)
@@ -127,7 +129,7 @@ import SwiftUI
 			Group {
 				switch line.kind {
 				case .surahTitle:
-					if let surah = viewModel.surah(line.sura) {
+                    if index > 0, let surah = viewModel.surah(line.sura) {
 						SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
 									quranFontName: viewModel.quranFontName,
 									nameSize: fontSize * 1.2)
@@ -272,6 +274,7 @@ struct SurahHeader: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: nameSize * 3.8)
+                        .opacity(0.15)
                         .offset(y: 4)
                 }
 
@@ -284,4 +287,8 @@ struct SurahHeader: View {
         .lineLimit(1)
         .minimumScaleFactor(0.5)
     }
+}
+#Preview {
+    MushafView(viewModel: MushafViewModel())
+        .environment(\.layoutDirection, .rightToLeft)
 }

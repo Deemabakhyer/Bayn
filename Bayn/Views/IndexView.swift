@@ -24,6 +24,7 @@ struct IndexView: View {
     }
 
     private var theme: IndexTheme { IndexTheme(isDark: colorScheme == .dark) }
+    private var bookmarkTheme: BookmarkTheme { BookmarkTheme(isDark: colorScheme == .dark) }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -31,6 +32,7 @@ struct IndexView: View {
                 title
                 if let reading = viewModel.continueReading, viewModel.searchText.isEmpty {
                     continueCard(reading)
+                    .padding(.top, 16)
                 }
                 searchField
                 if viewModel.showsNoResults {
@@ -49,27 +51,26 @@ struct IndexView: View {
     // MARK: - Title
 
     private var title: some View {
-        Text("الفهرس")
-            .font(AppFont.bayn(.thmanyahBold, size: 34, style: fontStyle))
-            .foregroundStyle(theme.text)
-            .background(alignment: .trailing) {
-                IndexTitleBurst()
-                    .stroke(theme.burst, lineWidth: 1.2)
-                    .frame(width: 70, height: 70)
-                    .offset(x: 8, y: -12)
-            }
-            .overlay(alignment: .bottom) {
-                IndexTitleUnderline()
-                    .stroke(theme.underline, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .frame(height: 16)
-                    .padding(.horizontal, -12)
-                    .offset(y: 18)
-            }
-            .padding(.top, 12)
-            .padding(.bottom, 14)
-            .accessibilityAddTraits(.isHeader)
-    }
+            Text("الفهرس")
+            .offset(x: 21, y: -13)
+                .font(.bayn(30, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
 
+                .accessibilityAddTraits(.isHeader)
+                .background(ornament)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+
+    private var ornament: some View {
+            Image("SurahOrnament")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(bookmarkTheme.accent)
+                .frame(width: 139, height: 100)
+                .opacity(0.15)
+                .offset(x: 26, y: 3)
+                .accessibilityHidden(true)
+        }
     // MARK: - Continue reading card
 
     private func continueCard(_ reading: ContinueReading) -> some View {
@@ -276,37 +277,6 @@ private struct IndexSurahRow: View {
     }
 }
 
-// MARK: - Drawings
-
-/// الشمس الخفيفة ورا العنوان
-private struct IndexTitleBurst: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        let r = min(rect.width, rect.height) / 2
-        for i in 0..<26 {
-            let a = CGFloat(i) / 26 * 2 * .pi
-            let len = i.isMultiple(of: 2) ? r : r * 0.78
-            p.move(to: CGPoint(x: c.x + cos(a) * r * 0.12, y: c.y + sin(a) * r * 0.12))
-            p.addLine(to: CGPoint(x: c.x + cos(a) * len, y: c.y + sin(a) * len))
-        }
-        return p
-    }
-}
-
-/// الخط المرسوم باليد تحت العنوان
-private struct IndexTitleUnderline: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: r.maxX, y: r.minY + 2))
-        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.minY + r.height * 0.35),
-                       control: CGPoint(x: r.midX, y: r.minY + r.height * 0.6))
-        p.move(to: CGPoint(x: r.minX + r.width * 0.30, y: r.maxY - 4))
-        p.addQuadCurve(to: CGPoint(x: r.minX + r.width * 0.08, y: r.maxY),
-                       control: CGPoint(x: r.minX + r.width * 0.18, y: r.maxY - 6))
-        return p
-    }
-}
 
 /// رسمة الكتاب المفتوح في الكرت
 private struct IndexOpenBook: Shape {
