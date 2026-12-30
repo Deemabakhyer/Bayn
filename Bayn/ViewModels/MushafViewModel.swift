@@ -51,6 +51,8 @@
             // قيم مخزنة (مو computed) عشان الشاشة تتحدث لما تتغير
             private(set) var showTashkeel = UserDefaults.standard.object(forKey: "bayn.showTashkeel") as? Bool ?? true
             private(set) var fontStyle = QuranFontStyle(rawValue: UserDefaults.standard.string(forKey: "bayn.fontStyle") ?? "") ?? .uthmani
+            /// الخط اللي اختاره المستخدم مع «مقروء» ("" = مقروء نفسه)
+            private(set) var customFontName = UserDefaults.standard.string(forKey: QuranFonts.key) ?? ""
             private(set) var userFontSize = UserDefaults.standard.object(forKey: "bayn.fontSize") as? Int ?? BaynSettingsState.defaultFontSize
             private(set) var lineSpacing = CGFloat(UserDefaults.standard.double(forKey: "bayn.lineSpacing"))
             private(set) var wordSpacing = CGFloat(UserDefaults.standard.double(forKey: "bayn.wordSpacing"))
@@ -94,7 +96,9 @@
 
                 let tashkeel = defaults.object(forKey: "bayn.showTashkeel") as? Bool ?? true
                 let style = QuranFontStyle(rawValue: defaults.string(forKey: "bayn.fontStyle") ?? "") ?? .uthmani
-                guard tashkeel != showTashkeel || style != fontStyle else { return }
+                let custom = defaults.string(forKey: QuranFonts.key) ?? ""
+                guard tashkeel != showTashkeel || style != fontStyle || custom != customFontName else { return }
+                customFontName = custom
                 showTashkeel = tashkeel
                 fontStyle = style
                 // الخط أو النص تغير: نعيد حساب الحجم المناسب للشاشة
@@ -107,7 +111,9 @@
             private static let maqrooPostScriptName = "Maqroo-Regular"
 
             var quranFontName: String {
-                fontStyle == .readable ? Self.maqrooPostScriptName : "KFGQPCHAFSUthmanicScript-Regula"
+                guard fontStyle == .readable else { return "KFGQPCHAFSUthmanicScript-Regula" }
+                if !customFontName.isEmpty, UIFont(name: customFontName, size: 12) != nil { return customFontName }
+                return Self.maqrooPostScriptName
             }
 
             let uiFontName = "thmanyahsans-Regular"

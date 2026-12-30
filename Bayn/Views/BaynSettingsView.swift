@@ -84,6 +84,10 @@ struct BaynSettingsView: View {
 					// المظهر، وألوان كل وضع لحاله، والحروف الصعبة
 					AppearanceCard(style: cardStyle)
 					ReadingColorsCard(style: cardStyle)
+					// أي خط عربي (يحول الخط لـ«مقروء» عشان النص يطلع صح بالخطوط العادية)
+					QuranFontCard(style: cardStyle) {
+						if viewModel.state.fontStyle != .readable { fontStyleBinding.wrappedValue = .readable }
+					}
 					LetterColorsCard(style: cardStyle)
 
 					// صفحات ثانية

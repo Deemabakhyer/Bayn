@@ -56,14 +56,12 @@ enum ReadingColors {
             Swatch(hex: "#1C1C1E", name: "رمادي"),
             Swatch(hex: "#14202C", name: "كحلي"),
             Swatch(hex: "#211B15", name: "بني"),
-            Swatch(hex: "#1B2420", name: "أخضر"),
         ] : [
             Swatch(hex: "", name: "الأصلي"),
             Swatch(hex: "#FFFFFF", name: "أبيض"),
             Swatch(hex: "#FBF3D9", name: "كريمي"),
             Swatch(hex: "#E6F0F8", name: "أزرق"),
             Swatch(hex: "#E8F3E1", name: "أخضر"),
-            Swatch(hex: "#F7E8EE", name: "وردي"),
         ]
     }
 
@@ -109,6 +107,14 @@ enum ReadingColors {
         hex.isEmpty ? nil : UIColor(Color(hex: hex))
     }
 
+    /// اللون كـ hex عشان ينحفظ
+    static func hex(from color: Color) -> String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let clamp = { (v: CGFloat) in Int((min(max(v, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", clamp(r), clamp(g), clamp(b))
+    }
+
     static func decodeLetters(_ json: String) -> [String: String] {
         guard let data = json.data(using: .utf8),
               let dict = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
@@ -129,6 +135,35 @@ enum ReadingColors {
         case "ک": "ك"
         default: char
         }
+    }
+}
+
+// MARK: - خطوط المصحف
+
+/// الخطوط اللي يقدر يختارها للمصحف (غير العثماني). اللي مو موجود في الجهاز ما يطلع
+enum QuranFonts {
+    struct Option: Identifiable, Hashable {
+        let name: String
+        /// "" = مقروء (الأساسي)
+        let postScript: String
+        var id: String { postScript.isEmpty ? "maqroo" : postScript }
+        var previewName: String { postScript.isEmpty ? "Maqroo-Regular" : postScript }
+    }
+
+    static let key = "bayn.quranFont"
+
+    static var available: [Option] {
+        let all = [
+            Option(name: "مقروء", postScript: ""),
+            Option(name: "ثمانية", postScript: "thmanyahsans-Regular"),
+            Option(name: "جيزا", postScript: "GeezaPro"),
+            Option(name: "النيل", postScript: "AlNile"),
+            Option(name: "فرح", postScript: "Farah"),
+            Option(name: "دمشق", postScript: "Damascus"),
+            Option(name: "ديوان مصحفي", postScript: "DiwanMishafi"),
+            Option(name: "بغداد", postScript: "Baghdad"),
+        ]
+        return all.filter { $0.postScript.isEmpty || UIFont(name: $0.postScript, size: 12) != nil }
     }
 }
 
@@ -276,6 +311,15 @@ struct ReadingColorsCard: View {
 
     private func swatchRow(_ swatches: [ReadingColors.Swatch], selection: Binding<String>) -> some View {
         HStack(spacing: 10) {
+            // أي لون من الباليت
+            ColorPicker("", selection: Binding(
+                get: { selection.wrappedValue.isEmpty ? Color.gray : Color(hex: selection.wrappedValue) },
+                set: { selection.wrappedValue = ReadingColors.hex(from: $0) }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .frame(width: 36, height: 36)
+            .accessibilityLabel("لون من الباليت")
+
             ForEach(swatches) { swatch in
                 let isOn = selection.wrappedValue == swatch.hex
                 Button {
@@ -303,10 +347,12 @@ struct ReadingColorsCard: View {
     }
 }
 
-/// الحروف الصعبة: كل ضغطة على الحرف تغير لونه (بدون ← أحمر ← أزرق ← … ← بدون)
+/// الحروف الصعبة: يختار الحرف، وبعدين يختار له أي لون من الباليت
 struct LetterColorsCard: View {
     let style: SettingsCardStyle
     @AppStorage(ReadingColors.Keys.letterColors) private var json = ""
+    /// الحرف اللي يعدل لونه الحين
+    @State private var editing: Character?
 
     private var colors: [String: String] { ReadingColors.decodeLetters(json) }
 
@@ -315,13 +361,14 @@ struct LetterColorsCard: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 14) {
             style.title("الحروف الصعبة")
-            style.caption("اضغط على الحرف اللي تلقاه صعب عشان يتلون في المصحف، واضغط مرة ثانية لتغيير اللون")
+            style.caption("اختر الحرف اللي تلقاه صعب، وبعدين اختر له اللون اللي تبيه من الباليت")
 
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(ReadingColors.letters, id: \.self) { letter in
                     let hex = colors[String(letter)]
+                    let isEditing = editing == letter
                     Button {
-                        cycle(letter)
+                        withAnimation(.smooth(duration: 0.2)) { editing = isEditing ? nil : letter }
                     } label: {
                         Text(String(letter))
                             .font(AppFont.quranPreview(size: 24, style: .readable))
@@ -333,10 +380,9 @@ struct LetterColorsCard: View {
                                     .fill(style.trackBackground.opacity(hex == nil ? 0.35 : 0.9))
                             )
                             .overlay {
-                                if let hex {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(Color(hex: hex), lineWidth: 2)
-                                }
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(isEditing ? style.accent : (hex.map { Color(hex: $0) } ?? .clear),
+                                                  lineWidth: isEditing ? 3 : 2)
                             }
                     }
                     .buttonStyle(.plain)
@@ -345,26 +391,100 @@ struct LetterColorsCard: View {
             }
             .environment(\.layoutDirection, .rightToLeft)
 
+            // لون الحرف المختار
+            if let letter = editing {
+                HStack(spacing: 14) {
+                    if colors[String(letter)] != nil {
+                        Button("بدون لون") { setColor(nil, for: letter) }
+                            .font(AppFont.ui(size: 14, style: style.fontStyle))
+                            .foregroundStyle(style.accent)
+                    }
+                    Spacer()
+                    ColorPicker(selection: Binding(
+                        get: { colors[String(letter)].map { Color(hex: $0) } ?? Color(hex: "#D64545") },
+                        set: { setColor(ReadingColors.hex(from: $0), for: letter) }
+                    ), supportsOpacity: false) {
+                        Text("لون حرف «\(String(letter))»")
+                            .font(AppFont.ui(size: style.titleSize, style: style.fontStyle))
+                            .foregroundStyle(style.primaryText)
+                    }
+                    .fixedSize()
+                    .environment(\.layoutDirection, .rightToLeft)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 52)
+                .background(Capsule().fill(style.trackBackground.opacity(0.5)))
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
             if !colors.isEmpty {
-                Button("إلغاء كل الألوان") { json = "" }
-                    .font(AppFont.ui(size: 14, style: style.fontStyle))
-                    .foregroundStyle(style.accent)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Button("إلغاء كل الألوان") {
+                    json = ""
+                    editing = nil
+                }
+                .font(AppFont.ui(size: 14, style: style.fontStyle))
+                .foregroundStyle(style.accent)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .settingsCard(style)
     }
 
-    private func cycle(_ letter: Character) {
+    private func setColor(_ hex: String?, for letter: Character) {
         var dict = colors
-        let key = String(letter)
-        let swatches = ReadingColors.letterSwatches.map(\.hex)
-        if let current = dict[key], let i = swatches.firstIndex(of: current) {
-            dict[key] = i + 1 < swatches.count ? swatches[i + 1] : nil
-        } else {
-            dict[key] = swatches.first
-        }
+        dict[String(letter)] = hex
         json = ReadingColors.encodeLetters(dict)
+    }
+}
+
+/// خط المصحف: يختار أي خط عربي (يشتغل مع النص المقروء)
+struct QuranFontCard: View {
+    let style: SettingsCardStyle
+    /// المستخدم اختار خط غير العثماني
+    var onPick: () -> Void
+    @AppStorage(QuranFonts.key) private var selected = ""
+    @AppStorage("bayn.fontStyle") private var fontStyleRaw = QuranFontStyle.uthmani.rawValue
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 14) {
+            style.title("نوع الخط")
+            style.caption("يطبق على المصحف لما يكون الخط «مقروء»")
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(QuranFonts.available) { option in
+                    let isOn = fontStyleRaw == QuranFontStyle.readable.rawValue && selected == option.postScript
+                    Button {
+                        selected = option.postScript
+                        onPick()
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text("بسم الله")
+                                .font(.custom(option.previewName, size: 22))
+                            Text(option.name)
+                                .font(AppFont.ui(size: 12, style: style.fontStyle))
+                                .opacity(0.7)
+                        }
+                        .foregroundStyle(style.primaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 70)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(style.trackBackground.opacity(isOn ? 0.95 : 0.35))
+                        )
+                        .overlay {
+                            if isOn {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(style.accent, lineWidth: 2.5)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+        }
+        .settingsCard(style)
     }
 }
 
@@ -374,6 +494,7 @@ struct LetterColorsCard: View {
         VStack(spacing: 18) {
             AppearanceCard(style: style)
             ReadingColorsCard(style: style)
+            QuranFontCard(style: style, onPick: {})
             LetterColorsCard(style: style)
         }
         .padding(20)
