@@ -183,14 +183,34 @@ import SwiftUI
 				}
 			}
 			.frame(maxWidth: .infinity)
-			.opacity(isDimmed ? 0.35 : 1)
+			.opacity(isDimmed ? (isDarkMode ? 0.35 : 0.28) : 1)
 			.background {
 				if isTarget {
-					// بطاقة المسطرة: تمتد لين أطراف الشاشة مثل التصميم
-					RoundedRectangle(cornerRadius: 16)
-						.fill(isDarkMode ? Color("Font") : Color.white.opacity(0.85))
-						.shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-						.padding(.horizontal, -12)
+					// بطاقة المسطرة: تمتد لين أطراف الشاشة مثل التصميم.
+					// تاخذ نص التباعد من فوق وتحت، فتبقى بنفس الشكل لما يزيد تباعد الأسطر،
+					// والأسطر المتتالية (آية على أكثر من سطر) تصير بطاقة وحدة بدون فراغات
+					let top = rulerTargets(in: lines).contains(index - 1)
+					let bottom = rulerTargets(in: lines).contains(index + 1)
+					UnevenRoundedRectangle(
+						topLeadingRadius: top ? 0 : 16, bottomLeadingRadius: bottom ? 0 : 16,
+						bottomTrailingRadius: bottom ? 0 : 16, topTrailingRadius: top ? 0 : 16
+					)
+					// الوضع الفاتح: أبيض كامل مع إطار بلون التطبيق عشان يبان على لون الصفحة
+					.fill(isDarkMode ? Color("Font") : Color.white)
+					.overlay {
+						// الإطار للبطاقة اللي سطر واحد بس (عشان ما ينرسم خط بين أسطر نفس الآية)
+						if !isDarkMode && !top && !bottom {
+							UnevenRoundedRectangle(
+								topLeadingRadius: top ? 0 : 16, bottomLeadingRadius: bottom ? 0 : 16,
+								bottomTrailingRadius: bottom ? 0 : 16, topTrailingRadius: top ? 0 : 16
+							)
+							.strokeBorder(Color.Mauve.opacity(0.45), lineWidth: 1.5)
+						}
+					}
+					.shadow(color: .black.opacity(isDarkMode ? 0.08 : 0.14), radius: 10, y: 4)
+					.padding(.horizontal, -12)
+					.padding(.top, -rowSpacing / 2)
+					.padding(.bottom, -rowSpacing / 2)
 				}
 			}
 		}
