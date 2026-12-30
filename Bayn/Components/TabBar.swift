@@ -139,6 +139,8 @@ struct RootView: View {
 struct TabBar: View {
 
     @Binding var selection: AppTab
+    /// الخط من الإعدادات: مقروء إذا اختاره المستخدم، وإلا ثمانية
+    @AppStorage("bayn.fontStyle") private var fontStyleRaw: String = QuranFontStyle.uthmani.rawValue
 
     var body: some View {
 
@@ -157,7 +159,9 @@ struct TabBar: View {
                         Image(systemName: tab.icon)
                             .font(.system(size: 20))
                         Text(tab.rawValue)
-                            .font(.custom("thmanyahsans-Regular", size: 11))
+                            .font(fontStyleRaw == QuranFontStyle.readable.rawValue
+                                  ? .custom("Maqroo-Regular", size: 13)
+                                  : .custom("thmanyahsans-Regular", size: 11))
                     }
                     .foregroundStyle(isOn ? Color.Parchment : Color("Font"))
                     .frame(width: 84, height: 56)
