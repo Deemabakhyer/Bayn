@@ -146,7 +146,7 @@ import SwiftUI
 				case .bismillah:
 					Text(viewModel.bismillahText(line))
 						.font(.custom(viewModel.quranFontName, size: fontSize))
-						.foregroundStyle(Color(darkCard ? "Primary" : "Font"))
+						.foregroundStyle(darkCard ? Color("Primary") : viewModel.textColor(dark: isDarkMode))
 						.lineLimit(1)
 						.minimumScaleFactor(0.5)
 						.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -162,6 +162,9 @@ import SwiftUI
 						wordSpacing: wordSpacing,
 						isDark: isDarkMode,
 						textColorName: darkCard ? "Primary" : "Font",
+						// لون الخط من الإعدادات (إلا على بطاقة المسطرة الداكنة)
+						customTextColor: darkCard ? nil : viewModel.textUIColor(dark: isDarkMode),
+						letterColors: viewModel.letterColors,
 						hiddenIDs: viewModel.hiddenIDs(on: page),
 						highlightedIDs: highlighted,
 						bookmarkedIDs: viewModel.bookmarks,

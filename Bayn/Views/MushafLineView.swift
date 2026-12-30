@@ -50,6 +50,10 @@
 		let isDark: Bool
 		/// لون النص (في المسطرة بالوضع الداكن يصير غامق على بطاقة فاتحة)
 		let textColorName: String
+		/// لون الخط من الإعدادات (إذا المستخدم غيره)
+		var customTextColor: UIColor? = nil
+		/// الحروف الصعبة: كل حرف بلونه
+		var letterColors: [Character: UIColor] = [:]
 		let hiddenIDs: Set<String>
 		let highlightedIDs: Set<String>
 		/// الآيات المحفوظة في المرجعيات: يطلع فوق رقمها أيقونة علامة
@@ -84,6 +88,8 @@
 			view.fontSize = fontSize
 			view.wordSpacing = wordSpacing
 			view.textColorName = textColorName
+			view.customTextColor = customTextColor
+			view.letterColors = letterColors
 			view.hiddenIDs = hiddenIDs
 			view.highlightedIDs = highlightedIDs
 			view.bookmarkedIDs = bookmarkedIDs
@@ -107,6 +113,8 @@
 		var fontSize: CGFloat = 20
 		var wordSpacing: CGFloat = 0
 		var textColorName = "Font"
+		var customTextColor: UIColor?
+		var letterColors: [Character: UIColor] = [:]
 		var hiddenIDs: Set<String> = []
 		var highlightedIDs: Set<String> = []
 		var bookmarkedIDs: Set<String> = []
@@ -141,7 +149,7 @@
 		override func draw(_ rect: CGRect) {
 			guard let line, let context = UIGraphicsGetCurrentContext() else { return }
 			let traits = traitCollection
-			let textColor = (UIColor(named: textColorName) ?? .label).resolvedColor(with: traits)
+			let textColor = customTextColor ?? (UIColor(named: textColorName) ?? .label).resolvedColor(with: traits)
 			let accent = (UIColor(named: "Accent") ?? .systemPurple).resolvedColor(with: traits)
 			let secondary = (UIColor(named: "Secondary") ?? .systemGray5).resolvedColor(with: traits)
 			let highlight = (UIColor(named: "Highlight") ?? .systemPurple).resolvedColor(with: traits)
@@ -151,6 +159,22 @@
 				MushafLayout.attributed(line.text, fontName: fontName, fontSize: fontSize, color: textColor.cgColor))
 			let ns = line.text as NSString
 			let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+			// الحروف الصعبة: الحرف وحركاته بلونه (قبل العين والمايك، عشان هم يغطون عليه)
+			if !letterColors.isEmpty {
+				var i = 0
+				while i < ns.length {
+					let unit = ns.character(at: i)
+					if let scalar = Unicode.Scalar(unit),
+					   let color = letterColors[ReadingColors.baseLetter(of: Character(scalar))] {
+						var end = i + 1
+						while end < ns.length, Self.isMark(ns.character(at: end)) { end += 1 }
+						text.addAttribute(colorKey, value: color.cgColor, range: NSRange(location: i, length: end - i))
+						i = end
+					} else {
+						i += 1
+					}
+				}
+			}
 			for segment in line.segments {
 				let wrong = wrongWords[segment.ayahID] ?? []
 				let revealed = revealedWords[segment.ayahID] ?? []
@@ -274,6 +298,12 @@
 									  width: icon.size.width, height: icon.size.height)
 				icon.draw(in: iconRect)
 			}
+		}
+
+		/// الحركات والعلامات اللي تنرسم فوق أو تحت الحرف
+		private static func isMark(_ unit: unichar) -> Bool {
+			(0x064B...0x065F).contains(unit) || unit == 0x0670 || (0x06D6...0x06ED).contains(unit)
+				|| (0x08D3...0x08FF).contains(unit)
 		}
 
 		/// مكان رقم الآية (علامة النهاية) داخل السطر: اللي بعد نص الآية لين آخرها

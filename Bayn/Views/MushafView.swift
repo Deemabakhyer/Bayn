@@ -12,6 +12,7 @@
         var viewModel: MushafViewModel
 
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.colorScheme) private var colorScheme
         /// زر الإعدادات في شريط التنقل فوق (التنقل نفسه في RootView)
         @Environment(SettingsRouter.self) private var router: SettingsRouter?
         
@@ -24,7 +25,8 @@
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {   // leading = اليمين لأن الاتجاه عربي
-                    Color("Primary").ignoresSafeArea()
+                    // لون الصفحة من الإعدادات (لكل وضع لحاله)
+                    viewModel.pageColor(dark: colorScheme == .dark).ignoresSafeArea()
 
                     // الصفحات تتقلب بالسحب
                     ScrollViewReader { proxy in

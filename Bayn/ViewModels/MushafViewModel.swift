@@ -3,6 +3,7 @@
         //
 
         import SwiftUI
+        import UIKit
         import Observation
 
         @Observable
@@ -54,6 +55,25 @@
             private(set) var lineSpacing = CGFloat(UserDefaults.standard.double(forKey: "bayn.lineSpacing"))
             private(set) var wordSpacing = CGFloat(UserDefaults.standard.double(forKey: "bayn.wordSpacing"))
 
+            // MARK: - الألوان (لكل وضع لحاله) والحروف الصعبة
+            private(set) var lightPageHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.page(dark: false)) ?? ""
+            private(set) var darkPageHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.page(dark: true)) ?? ""
+            private(set) var lightTextHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.text(dark: false)) ?? ""
+            private(set) var darkTextHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.text(dark: true)) ?? ""
+            private(set) var letterColorsJSON = UserDefaults.standard.string(forKey: ReadingColors.Keys.letterColors) ?? ""
+
+            func pageColor(dark: Bool) -> Color { ReadingColors.pageColor(hex: dark ? darkPageHex : lightPageHex) }
+            func textColor(dark: Bool) -> Color { ReadingColors.textColor(hex: dark ? darkTextHex : lightTextHex) }
+            func textUIColor(dark: Bool) -> UIColor? { ReadingColors.uiColor(hex: dark ? darkTextHex : lightTextHex) }
+            /// الحروف الصعبة وألوانها
+            var letterColors: [Character: UIColor] {
+                var result: [Character: UIColor] = [:]
+                for (letter, hex) in ReadingColors.decodeLetters(letterColorsJSON) {
+                    if let char = letter.first, let color = ReadingColors.uiColor(hex: hex) { result[char] = color }
+                }
+                return result
+            }
+
             /// يقرأ الإعدادات من جديد ويحدث اللي تغير بس
             func reloadSettings() {
                 let defaults = UserDefaults.standard
@@ -63,6 +83,14 @@
                 if size != userFontSize { userFontSize = size }
                 if lines != lineSpacing { lineSpacing = lines }
                 if words != wordSpacing { wordSpacing = words }
+
+                // الألوان ما تحتاج إعادة ترتيب الصفحات
+                let string = { (key: String) in defaults.string(forKey: key) ?? "" }
+                if string(ReadingColors.Keys.page(dark: false)) != lightPageHex { lightPageHex = string(ReadingColors.Keys.page(dark: false)) }
+                if string(ReadingColors.Keys.page(dark: true)) != darkPageHex { darkPageHex = string(ReadingColors.Keys.page(dark: true)) }
+                if string(ReadingColors.Keys.text(dark: false)) != lightTextHex { lightTextHex = string(ReadingColors.Keys.text(dark: false)) }
+                if string(ReadingColors.Keys.text(dark: true)) != darkTextHex { darkTextHex = string(ReadingColors.Keys.text(dark: true)) }
+                if string(ReadingColors.Keys.letterColors) != letterColorsJSON { letterColorsJSON = string(ReadingColors.Keys.letterColors) }
 
                 let tashkeel = defaults.object(forKey: "bayn.showTashkeel") as? Bool ?? true
                 let style = QuranFontStyle(rawValue: defaults.string(forKey: "bayn.fontStyle") ?? "") ?? .uthmani
