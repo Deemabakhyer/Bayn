@@ -322,11 +322,13 @@ struct SurahHeader: View {
                 .foregroundStyle(Color("Font"))
                 .padding(.horizontal, 10)
                 .background {
+                    // الشعاع ورا اسم السورة أخف عشان الاسم يبان
                     Image("SurahOrnament")
                         .resizable()
                         .scaledToFit()
                         .frame(width: nameSize * 3.8)
                         .offset(y: 4)
+                        .opacity(0.35)
                 }
 
             Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")
