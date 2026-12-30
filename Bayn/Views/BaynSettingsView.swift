@@ -85,6 +85,14 @@ struct BaynSettingsView: View {
 					AppearanceCard(style: cardStyle)
 					ReadingColorsCard(style: cardStyle)
 					LetterColorsCard(style: cardStyle)
+
+					// صفحات ثانية
+					SettingsLinkRow(style: cardStyle, title: "إحصائياتي", icon: "chart.bar.fill") {
+						StatsView(fontStyle: fontStyle)
+					}
+					SettingsLinkRow(style: cardStyle, title: "عن بيّن", icon: "info.circle") {
+						AboutView(fontStyle: fontStyle)
+					}
 				}
 				.padding(.horizontal, 20)
 				.padding(.bottom, 32)

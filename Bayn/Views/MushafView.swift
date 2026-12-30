@@ -123,8 +123,15 @@
             // (مو مع كل تقليبة، عشان ما ينطلق reloadSettings كل مرة)
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { saveLastPage() }
+                // إحصائياتي: الوقت ينحسب بس والمصحف قدامه
+                if phase == .active { ReadingStats.shared.startReading() } else { ReadingStats.shared.stopReading() }
             }
-            .onDisappear { saveLastPage() }
+            .onAppear { ReadingStats.shared.startReading() }
+            .onDisappear {
+                saveLastPage()
+                ReadingStats.shared.stopReading()
+            }
+            .onChange(of: viewModel.currentPage) { _, page in ReadingStats.shared.turned(to: page) }
             // أي تغيير في الإعدادات يوصل للمصحف
             .onAppear { viewModel.reloadSettings() }
             // (ننتظر ربع ثانية بعد آخر تغيير، عشان ما نعيد ترتيب الصفحات مع كل ضغطة وتعلق الإعدادات)
