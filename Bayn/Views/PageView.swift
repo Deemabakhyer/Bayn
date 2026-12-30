@@ -143,7 +143,8 @@ import SwiftUI
 						.minimumScaleFactor(0.5)
 						.frame(maxWidth: .infinity, maxHeight: .infinity)
 						.contentShape(Rectangle())
-						.onTapGesture { viewModel.tapPage() }
+						// مع المسطرة: الضغط على البسملة ينقل المسطرة لها
+						.onTapGesture { tap(line: index, ayahID: nil) }
 
 				case .text:
 					MushafLineView(
@@ -211,7 +212,8 @@ import SwiftUI
 				})
 			}
 			if let rulerLine { return [rulerLine] }
-			return lines.firstIndex { $0.kind == .text }.map { [$0] } ?? []
+			// تبدأ من البسملة إذا كانت في الصفحة
+			return lines.firstIndex { Self.isRulerLine($0) }.map { [$0] } ?? []
 		}
 
     private func tap(line index: Int, ayahID: String?) {
@@ -228,9 +230,14 @@ import SwiftUI
 		private func moveRuler(to index: Int, in lines: [MushafLine]) {
 			guard viewModel.selectedAyahID == nil, !lines.isEmpty else { return }
 			let target = min(max(0, index), lines.count - 1)
-			if lines[target].kind == .text {
+			if Self.isRulerLine(lines[target]) {
 				rulerLine = target
 			}
+		}
+
+		/// المسطرة تقدر تقف على أسطر الآيات والبسملة
+		private static func isRulerLine(_ line: MushafLine) -> Bool {
+			line.kind == .text || line.kind == .bismillah
 		}
 	}
 
