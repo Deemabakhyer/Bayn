@@ -137,6 +137,26 @@ import SwiftUI
 						.id("row-\(index)")
 				}
 			}
+			.background(alignment: .top) { rulerCard(in: lines) }
+		}
+
+		/// بطاقة المسطرة: بطاقة وحدة مدورة تغطي كل أسطرها (حتى لو الآية على أكثر من سطر)،
+		/// بدون إطار، وتاخذ نص التباعد من فوق وتحت فتبقى بنفس الشكل لما يزيد التباعد
+		@ViewBuilder
+		private func rulerCard(in lines: [MushafLine]) -> some View {
+			let targets = rulerTargets(in: lines)
+			if let first = targets.min(), let last = targets.max() {
+				let count = CGFloat(last - first + 1)
+				let height = count * rowHeight + count * rowSpacing
+				RoundedRectangle(cornerRadius: min(24, rowHeight * 0.45), style: .continuous)
+					.fill(isDarkMode ? Color("Font") : Color.white)
+					.shadow(color: .black.opacity(isDarkMode ? 0.08 : 0.12), radius: 14, y: 5)
+					.frame(height: height)
+					.padding(.horizontal, -12)
+					.offset(y: CGFloat(first) * (rowHeight + rowSpacing) - rowSpacing / 2)
+					.animation(.smooth(duration: 0.25), value: first)
+					.allowsHitTesting(false)
+			}
 		}
 
     // MARK: - السطر
@@ -200,35 +220,7 @@ import SwiftUI
 			}
 			.frame(maxWidth: .infinity)
 			.opacity(isDimmed ? (isDarkMode ? 0.35 : 0.28) : 1)
-			.background {
-				if isTarget {
-					// بطاقة المسطرة: تمتد لين أطراف الشاشة مثل التصميم.
-					// تاخذ نص التباعد من فوق وتحت، فتبقى بنفس الشكل لما يزيد تباعد الأسطر،
-					// والأسطر المتتالية (آية على أكثر من سطر) تصير بطاقة وحدة بدون فراغات
-					let top = rulerTargets(in: lines).contains(index - 1)
-					let bottom = rulerTargets(in: lines).contains(index + 1)
-					UnevenRoundedRectangle(
-						topLeadingRadius: top ? 0 : 16, bottomLeadingRadius: bottom ? 0 : 16,
-						bottomTrailingRadius: bottom ? 0 : 16, topTrailingRadius: top ? 0 : 16
-					)
-					// الوضع الفاتح: أبيض كامل مع إطار بلون التطبيق عشان يبان على لون الصفحة
-					.fill(isDarkMode ? Color("Font") : Color.white)
-					.overlay {
-						// الإطار للبطاقة اللي سطر واحد بس (عشان ما ينرسم خط بين أسطر نفس الآية)
-						if !isDarkMode && !top && !bottom {
-							UnevenRoundedRectangle(
-								topLeadingRadius: top ? 0 : 16, bottomLeadingRadius: bottom ? 0 : 16,
-								bottomTrailingRadius: bottom ? 0 : 16, topTrailingRadius: top ? 0 : 16
-							)
-							.strokeBorder(Color.Mauve.opacity(0.45), lineWidth: 1.5)
-						}
-					}
-					.shadow(color: .black.opacity(isDarkMode ? 0.08 : 0.14), radius: 10, y: 4)
-					.padding(.horizontal, -12)
-					.padding(.top, -rowSpacing / 2)
-					.padding(.bottom, -rowSpacing / 2)
-				}
-			}
+
 		}
 
 		/// الآية الملونة: المحددة بس (اللي عليها علامة تطلع لها أيقونة على رقمها بدل التلوين)
