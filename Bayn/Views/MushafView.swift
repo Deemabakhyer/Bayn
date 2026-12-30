@@ -67,6 +67,15 @@
                             onTap: { tool in viewModel.tapTool(tool) }
                         )
                         .padding(.leading, 12)
+                        // سحبة على الشريط لجهة الطرف تسكره
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 20).onEnded { value in
+                                let dx = value.translation.width, dy = value.translation.height
+                                if abs(dx) > 40, abs(dx) > abs(dy) * 1.5 {
+                                    viewModel.barsVisible = false
+                                }
+                            }
+                        )
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                 }

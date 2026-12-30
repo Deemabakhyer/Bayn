@@ -91,6 +91,12 @@ import SwiftUI
 							.contentShape(Rectangle())
 							.onTapGesture { viewModel.tapPage() }
 					}
+					// أول ما يبدأ المستخدم يمرر الصفحة، الأشرطة تختفي (قبل كان صعب يسكرها والصفحة تتمرر)
+					.onScrollPhaseChange { _, phase in
+						if phase == .interacting, viewModel.barsVisible, viewModel.selectedAyahID == nil {
+							viewModel.barsVisible = false
+						}
+					}
 					// الصفحة تمشي مع القارئ
 					.onChange(of: viewModel.audio.currentWords) {
 						guard let index = spokenLine(in: lines) else { return }
