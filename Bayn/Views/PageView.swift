@@ -47,6 +47,8 @@ import SwiftUI
                    let sura = page.lines.first(where: { $0.kind == .text })?.sura,
                    let surah = viewModel.surah(sura) {
                     PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
+                        // مكان زر الإعدادات (شريط التنقل)
+                        .padding(.trailing, viewModel.barsVisible ? 44 : 0)
                 } else {
                     Color.clear
                 }

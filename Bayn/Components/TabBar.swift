@@ -13,6 +13,9 @@
 		case quran = "المصحف"
 		case bookmarks = "المرجعيات"
 
+		/// التبويبات اللي تطلع في الشريط اللي تحت
+		static let tabBarCases: [AppTab] = [.quran, .bookmarks]
+
 		var icon: String {
 			switch self {
 			case .index:
@@ -27,10 +30,12 @@
 		}
 	}
 
-	/// أي شاشة داخل RootView تقدر تفتح الإعدادات من خلاله
+	/// أي شاشة داخل RootView تقدر تفتح الإعدادات أو الفهرس من خلاله
 	@Observable
 	final class SettingsRouter {
 		var isShowingSettings = false
+		/// الفهرس: يفتح من الشريط الجانبي
+		var isShowingIndex = false
 	}
 
 	struct RootView: View {
@@ -83,6 +88,16 @@
 				.animation(.smooth, value: showsBar)
 				.animation(.smooth, value: audio.isActive)
 				.environment(\.layoutDirection, .rightToLeft)
+				// الفهرس: من زر الشريط الجانبي، ويقفل لما تختار سورة
+				.sheet(isPresented: $router.isShowingIndex) {
+					IndexView(mushaf: mushaf) {
+						router.isShowingIndex = false
+						selection = .quran
+					}
+					.presentationDetents([.large])
+					.presentationBackground(Color("Primary"))
+					.environment(\.layoutDirection, .rightToLeft)
+				}
 				.sheet(isPresented: $audio.isReciterPickerPresented) {
 					ReciterPicker(audio: audio)
 						.presentationDetents([.medium, .large])
@@ -153,7 +168,8 @@
 
 			HStack(spacing: 4) {
 
-				ForEach(AppTab.allCases, id: \.self) { tab in
+				// الفهرس انتقل للشريط الجانبي
+				ForEach(AppTab.tabBarCases, id: \.self) { tab in
 
 					let isOn = selection == tab
 

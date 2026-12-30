@@ -12,6 +12,8 @@
         var viewModel: MushafViewModel
 
         @Environment(\.scenePhase) private var scenePhase
+        /// زر الإعدادات في شريط التنقل فوق (التنقل نفسه في RootView)
+        @Environment(SettingsRouter.self) private var router: SettingsRouter?
         
         // آخر صفحة فتحها المستخدم (تنقرأ مرة وحدة عند تشغيل التطبيق)
         private static let lastPageKey = "lastOpenedPageIndex"
@@ -66,6 +68,24 @@
                         )
                         .padding(.leading, 12)
                         .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                }
+                // شريط التنقل: زر الإعدادات فوق على اليسار، يختفي ويظهر مع باقي الأشرطة
+                .overlay(alignment: .topTrailing) {
+                    if viewModel.barsVisible {
+                        Button {
+                            router?.isShowingSettings = true
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 40, height: 40)
+                                .glassEffect(.regular, in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("الإعدادات")
+                        .padding(.trailing, 12)
+                        .transition(.opacity)
                     }
                 }
                 .onAppear { viewModel.fit(to: geo.size) }

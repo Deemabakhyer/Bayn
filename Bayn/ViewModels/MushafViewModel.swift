@@ -469,8 +469,8 @@
                     }
                 case .bookmark:
                     toggleBookmark()
-                case .settings:
-                    onOpenSettings()
+                case .index:
+                    break   // يفتحه الشريط الجانبي عن طريق RootView
                 case .search:
                     isSearchPresented = true
                 }
