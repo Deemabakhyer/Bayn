@@ -627,6 +627,43 @@
                 return (Array(matches.prefix(100)), matches.count)
             }
             
+            /// بحث يسامح في الحروف اللي تتلخبط (عسر القراءة): إذا ما لقى نفس الكلمة،
+            /// يدور على الكلمات اللي شكلها أو صوتها قريب (ب ت ث ن ي، ج ح خ، س ص، ذ ز ظ ...)
+            func searchAyahsForgiving(_ query: String, scope: SearchScope) -> (results: [Ayah], total: Int, approximate: Bool) {
+                let exact = searchAyahs(query, scope: scope)
+                guard exact.total == 0 else { return (exact.results, exact.total, false) }
+                let q = Self.looseKey(query).trimmingCharacters(in: .whitespaces)
+                guard q.count >= 2 else { return ([], 0, false) }
+                if looseByID.isEmpty {
+                    for ayah in allAyahs { looseByID[ayah.id] = Self.looseKey(ayah.searchText) }
+                }
+                let surah = scope == .currentSurah ? currentSurahNumber : nil
+                let matches = allAyahs.filter { ayah in
+                    (surah == nil || ayah.sura == surah) && (looseByID[ayah.id] ?? "").contains(q)
+                }
+                return (Array(matches.prefix(100)), matches.count, !matches.isEmpty)
+            }
+
+            /// نص البحث بعد ما نجمع الحروف اللي تتلخبط في حرف واحد (يتحسب مرة وحدة)
+            @ObservationIgnored private var looseByID: [String: String] = [:]
+
+            /// يجمع الحروف المتشابهة بالشكل (النقاط) أو بالصوت في حرف واحد
+            nonisolated static func looseKey(_ text: String) -> String {
+                String(normalize(text).map { char -> Character in
+                    switch char {
+                    case "ب", "ت", "ث", "ن", "ي", "ئ": "ب"
+                    case "ج", "ح", "خ", "ه": "ح"
+                    case "د", "ذ", "ض": "د"
+                    case "ر", "ز", "ظ": "ر"
+                    case "س", "ش", "ص": "س"
+                    case "ط": "ط"
+                    case "ع", "غ", "ء", "ؤ": "ع"
+                    case "ف", "ق", "ك": "ف"
+                    default: char
+                    }
+                })
+            }
+
             /// السور اللي اسمها فيه الكلمة ("البقرة" أو "سورة البقرة")
             func searchSurahs(_ query: String) -> [Surah] {
                 var q = Self.normalize(query).trimmingCharacters(in: .whitespaces)
