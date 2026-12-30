@@ -8,35 +8,35 @@ import SwiftUI
     }
 }
 
-/// يعرض شاشة البداية أول مرة بس، وبعدها يفتح RootView على طول
 struct AppEntryView: View {
 
-    private static let splashKey = "hasSeenSplash"
-
-    @State private var showSplash = !UserDefaults.standard.bool(forKey: splashKey)
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showSplash = true
 
     var body: some View {
         ZStack {
+            RootView()
             if showSplash {
                 SplashView()
                     .transition(.opacity)
-                    .zIndex(1) // عشان يختفي بتلاشي فوق الشاشة الرئيسية
-                    .task { await finishSplash() }
-            } else {
-                RootView()
-                    .transition(.opacity)
+                    .zIndex(1)
             }
+        }
+        .task(id: scenePhase) { await finishSplash() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { showSplash = true }
         }
     }
 
     private func finishSplash() async {
+        guard scenePhase == .active, showSplash else { return }
+
         do {
             try await Task.sleep(for: .seconds(2))
         } catch {
-            return // انلغت المهمة: لا نسجل إن المستخدم شاف الشاشة
+            return
         }
 
-        UserDefaults.standard.set(true, forKey: Self.splashKey)
         withAnimation(.easeOut(duration: 0.4)) { showSplash = false }
     }
 }

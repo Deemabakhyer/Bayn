@@ -5,20 +5,41 @@
 
 import SwiftUI
 
-/// صفحة وحدة من المصحف: نفس أسطر المصحف المطبوع (١٥ سطر)
-struct PageView: View {
+	/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
+	struct PageView: View {
 
     let page: Page
     var viewModel: MushafViewModel
 
-    @Environment(\.colorScheme) private var colorScheme
-    /// السطر اللي عليه المسطرة (إذا ما فيه آية محددة)
-    @State private var rulerLine: Int?
+		@Environment(\.colorScheme) private var colorScheme
+		/// السطر اللي عليه المسطرة (إذا ما فيه آية محددة)
+		@State private var rulerLine: Int?
 
-    var body: some View {
-        let lineHeight = viewModel.lineHeight
+		private var isDarkMode: Bool { colorScheme == .dark }
 
-        VStack(spacing: 0) {
+		private var userFontSize: Int { viewModel.userFontSize }
+		private var lineSpacing: CGFloat { viewModel.lineSpacing }
+		private var wordSpacing: CGFloat { viewModel.wordSpacing }
+
+		private var isCustomLayout: Bool {
+			userFontSize != BaynSettingsState.defaultFontSize || lineSpacing > 0 || wordSpacing > 0
+		}
+
+		/// حجم الإعدادات نسبة للحجم الافتراضي، مضروب في الحجم المناسب للشاشة
+		private var fontSize: CGFloat {
+			viewModel.fontSize * CGFloat(userFontSize) / CGFloat(BaynSettingsState.defaultFontSize)
+		}
+
+		private var rowHeight: CGFloat {
+			// ارتفاع السطر يكبر ويصغر بنفس نسبة الخط، مبتدئ من ارتفاع صفحة المصحف (١٥ سطر).
+			// (قبل كان حجم الخط × ١.٥٥، وهذا أصغر بكثير من ارتفاع الصفحة، فالأسطر تتلاصق لما يكبر الخط)
+			viewModel.lineHeight * CGFloat(userFontSize) / CGFloat(BaynSettingsState.defaultFontSize)
+		}
+
+		private var rowSpacing: CGFloat { isCustomLayout ? lineSpacing : 0 }
+
+		var body: some View {
+			VStack(spacing: 0) {
 
             // فوق: اسم السورة والجزء (إلا أول صفحة من السورة، فيها الزخرفة)
             Group {
@@ -32,116 +53,166 @@ struct PageView: View {
             }
             .frame(height: MushafLayout.topArea)
 
-            Spacer(minLength: 0)
+				// الأسطر
+				GeometryReader { geo in
+					content(width: geo.size.width, height: geo.size.height)
+						.frame(width: geo.size.width, height: geo.size.height)
+				}
 
-            // الأسطر
-            VStack(spacing: 0) {
-                ForEach(page.lines.indices, id: \.self) { index in
-                    row(index)
-                        .frame(height: lineHeight)
-                }
-            }
+				// تحت: رقم الصفحة
+				Text(page.number.arabicDigits)
+					.font(.custom(viewModel.uiFontName, size: 13))
+					.foregroundStyle(Color("Font").opacity(0.6))
+					.frame(height: MushafLayout.bottomArea)
+			}
+			.padding(.horizontal, MushafLayout.sidePadding)
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.background {
+				// تاب على مكان فاضي في الصفحة
+				Color.clear
+					.contentShape(Rectangle())
+					.onTapGesture { viewModel.tapPage() }
+			}
+		}
 
-            Spacer(minLength: 0)
+		@ViewBuilder
+		private func content(width: CGFloat, height: CGFloat) -> some View {
+			if isCustomLayout {
+				let lines = viewModel.reflow(page.lines, width: width, fontSize: fontSize,
+											 wordSpacing: wordSpacing)
+				ScrollViewReader { proxy in
+					ScrollView(.vertical, showsIndicators: false) {
+						rows(lines)
+							.padding(.vertical, MushafLayout.overdraw(lineHeight: rowHeight))
+							// إذا الآيات أقصر من الصفحة (مثل الفاتحة وأول البقرة) تبقى في النص، مو فوق
+							.frame(maxWidth: .infinity, minHeight: height)
+							.contentShape(Rectangle())
+							.onTapGesture { viewModel.tapPage() }
+					}
+					// الصفحة تمشي مع القارئ
+					.onChange(of: viewModel.audio.currentWords) {
+						guard let index = spokenLine(in: lines) else { return }
+						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
+					}
+					// ونفس الشي مع المايك
+					.onChange(of: viewModel.recitation.currentWordKey) {
+						guard let index = spokenLine(in: lines) else { return }
+						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
+					}
+				}
+			} else {
+				rows(page.lines.map { viewModel.displayLine($0) })
+			}
+		}
 
-            // تحت: رقم الصفحة
-            Text(page.number.arabicDigits)
-                .font(.custom(viewModel.uiFontName, size: 13))
-                .foregroundStyle(Color("Font").opacity(0.6))
-                .frame(height: MushafLayout.bottomArea)
-        }
-        .padding(.horizontal, MushafLayout.sidePadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            // تاب على مكان فاضي في الصفحة
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { viewModel.tapPage() }
-        }
-    }
+		private func rows(_ lines: [MushafLine]) -> some View {
+			VStack(spacing: rowSpacing) {
+				ForEach(lines.indices, id: \.self) { index in
+					row(index, in: lines)
+						.frame(height: rowHeight)
+						.id("row-\(index)")
+				}
+			}
+		}
 
     // MARK: - السطر
 
-    @ViewBuilder
-    private func row(_ index: Int) -> some View {
-        let line = page.lines[index]
-        let isTarget = rulerTargets.contains(index)
-        let isDimmed = viewModel.isActive(.ruler) && !isTarget
-        let darkCard = isTarget && colorScheme == .dark
+		@ViewBuilder
+		private func row(_ index: Int, in lines: [MushafLine]) -> some View {
+			let line = lines[index]
+			let isTarget = rulerTargets(in: lines).contains(index)
+			let isDimmed = viewModel.isActive(.ruler) && !isTarget
+			let darkCard = isTarget && isDarkMode
 
-        Group {
-            switch line.kind {
-            case .surahTitle:
-                if let surah = viewModel.surah(line.sura) {
-                    SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
-                                quranFontName: viewModel.quranFontName,
-                                nameSize: viewModel.fontSize * 1.2)
-                        .contentShape(Rectangle())
-                        .onTapGesture { viewModel.tapPage() }
-                }
+			Group {
+				switch line.kind {
+				case .surahTitle:
+					if let surah = viewModel.surah(line.sura) {
+						SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
+									quranFontName: viewModel.quranFontName,
+									nameSize: fontSize * 1.2)
+							.contentShape(Rectangle())
+							.onTapGesture { viewModel.tapPage() }
+					}
 
-            case .bismillah:
-                Text(line.text)
-                    .font(.custom(viewModel.quranFontName, size: viewModel.fontSize))
-                    .foregroundStyle(Color(darkCard ? "Primary" : "Font"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture { viewModel.tapPage() }
+				case .bismillah:
+					Text(viewModel.bismillahText(line))
+						.font(.custom(viewModel.quranFontName, size: fontSize))
+						.foregroundStyle(Color(darkCard ? "Primary" : "Font"))
+						.lineLimit(1)
+						.minimumScaleFactor(0.5)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+						.contentShape(Rectangle())
+						.onTapGesture { viewModel.tapPage() }
 
-            case .text:
-                MushafLineView(
-                    line: line,
-                    fontName: viewModel.quranFontName,
-                    fontSize: viewModel.fontSize,
-                    isDark: colorScheme == .dark,
-                    textColorName: darkCard ? "Primary" : "Font",
-                    hiddenIDs: viewModel.hiddenIDs(on: page),
-                    highlightedIDs: highlighted,
-                    spokenAyahID: viewModel.audio.currentAyahID,
-                    spokenWords: viewModel.audio.currentWords,
-                    rulerDragEnabled: viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
-                    slotHeight: viewModel.lineHeight,
-                    onTap: { ayahID in tap(line: index, ayahID: ayahID) },
-                    onLongPress: { ayahID in viewModel.selectAyah(ayahID) },
-                    onRulerDrag: { offset in moveRuler(to: index + offset) }
-                )
-                .padding(.vertical, -MushafLayout.overdraw(lineHeight: viewModel.lineHeight))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .opacity(isDimmed ? 0.35 : 1)
-        .background {
-            if isTarget {
-                // بطاقة المسطرة: تمتد لين أطراف الشاشة مثل التصميم
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(colorScheme == .dark ? Color("Font") : Color.white.opacity(0.85))
-                    .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-                    .padding(.horizontal, -12)
-            }
-        }
-    }
+				case .text:
+					MushafLineView(
+						line: line,
+						fontName: viewModel.quranFontName,
+						fontSize: fontSize,
+						wordSpacing: wordSpacing,
+						isDark: isDarkMode,
+						textColorName: darkCard ? "Primary" : "Font",
+						hiddenIDs: viewModel.hiddenIDs(on: page),
+						highlightedIDs: highlighted,
+						bookmarkedIDs: viewModel.bookmarks,
+						spokenAyahID: viewModel.trackedAyahID,
+						spokenWords: viewModel.trackedWords,
+						wrongWords: viewModel.recitation.wrongWords,
+						revealedWords: viewModel.recitation.revealedWords,
+						// في الوضع المتمرر السحب للتمرير، والمسطرة تنتقل بالضغط
+						rulerDragEnabled: !isCustomLayout && viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
+						slotHeight: rowHeight + rowSpacing,
+						onTap: { ayahID in tap(line: index, ayahID: ayahID) },
+						onLongPress: { ayahID in viewModel.selectAyah(ayahID) },
+						onRulerDrag: { offset in moveRuler(to: index + offset, in: lines) }
+					)
+					.padding(.vertical, -MushafLayout.overdraw(lineHeight: rowHeight))
+				}
+			}
+			.frame(maxWidth: .infinity)
+			.opacity(isDimmed ? 0.35 : 1)
+			.background {
+				if isTarget {
+					// بطاقة المسطرة: تمتد لين أطراف الشاشة مثل التصميم
+					RoundedRectangle(cornerRadius: 16)
+						.fill(isDarkMode ? Color("Font") : Color.white.opacity(0.85))
+						.shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+						.padding(.horizontal, -12)
+				}
+			}
+		}
 
-    /// الآيات الملونة: المحددة واللي عليها علامة (إذا المسطرة مطفية)
-    private var highlighted: Set<String> {
-        guard !viewModel.isActive(.ruler) else { return [] }
-        var ids = viewModel.bookmarks
-        if let selected = viewModel.selectedAyahID { ids.insert(selected) }
-        return ids
-    }
+		/// الآية الملونة: المحددة بس (اللي عليها علامة تطلع لها أيقونة على رقمها بدل التلوين)
+		private var highlighted: Set<String> {
+			guard !viewModel.isActive(.ruler) else { return [] }
+			if let selected = viewModel.selectedAyahID { return [selected] }
+			return []
+		}
+
+		private func spokenLine(in lines: [MushafLine]) -> Int? {
+			guard let id = viewModel.trackedAyahID else { return nil }
+			let word = viewModel.trackedWords?.lowerBound ?? 0
+			return lines.indices.first { i in
+				lines[i].segments.contains {
+					$0.ayahID == id && word >= $0.firstWord && word < $0.firstWord + $0.wordCount
+				}
+			}
+		}
 
     // MARK: - المسطرة
 
-    /// الأسطر اللي عليها المسطرة: أسطر الآية المحددة، أو السطر اللي اختاره المستخدم
-    private var rulerTargets: Set<Int> {
-        guard viewModel.isActive(.ruler) else { return [] }
-        if let selected = viewModel.selectedAyahID {
-            return Set(page.lines.indices.filter { i in
-                page.lines[i].segments.contains { $0.ayahID == selected }
-            })
-        }
-        if let rulerLine { return [rulerLine] }
-        return page.lines.firstIndex { $0.kind == .text }.map { [$0] } ?? []
-    }
+		/// الأسطر اللي عليها المسطرة: أسطر الآية المحددة، أو السطر اللي اختاره المستخدم
+		private func rulerTargets(in lines: [MushafLine]) -> Set<Int> {
+			guard viewModel.isActive(.ruler) else { return [] }
+			if let selected = viewModel.selectedAyahID {
+				return Set(lines.indices.filter { i in
+					lines[i].segments.contains { $0.ayahID == selected }
+				})
+			}
+			if let rulerLine { return [rulerLine] }
+			return lines.firstIndex { $0.kind == .text }.map { [$0] } ?? []
+		}
 
     private func tap(line index: Int, ayahID: String?) {
         if viewModel.selectedAyahID != nil {
@@ -153,15 +224,15 @@ struct PageView: View {
         }
     }
 
-    /// سحب المسطرة: تنتقل لأقرب سطر آيات
-    private func moveRuler(to index: Int) {
-        guard viewModel.selectedAyahID == nil, !page.lines.isEmpty else { return }
-        let target = min(max(0, index), page.lines.count - 1)
-        if page.lines[target].kind == .text {
-            rulerLine = target
-        }
-    }
-}
+		/// سحب المسطرة: تنتقل لأقرب سطر آيات
+		private func moveRuler(to index: Int, in lines: [MushafLine]) {
+			guard viewModel.selectedAyahID == nil, !lines.isEmpty else { return }
+			let target = min(max(0, index), lines.count - 1)
+			if lines[target].kind == .text {
+				rulerLine = target
+			}
+		}
+	}
 
 // MARK: - السطر الصغير فوق الصفحة
 
