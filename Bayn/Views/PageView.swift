@@ -188,8 +188,8 @@ import SwiftUI
 						spokenWords: viewModel.trackedWords,
 						wrongWords: viewModel.recitation.wrongWords,
 						revealedWords: viewModel.recitation.revealedWords,
-						// في الوضع المتمرر السحب للتمرير، والمسطرة تنتقل بالضغط
-						rulerDragEnabled: !isCustomLayout && viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
+						// المسطرة: ضغطة أطول شوي وبعدها سحب (حتى في الصفحة اللي تتمرر)
+						rulerDragEnabled: viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
 						slotHeight: rowHeight + rowSpacing,
 						onTap: { ayahID in tap(line: index, ayahID: ayahID) },
 						onLongPress: { ayahID in viewModel.selectAyah(ayahID) },

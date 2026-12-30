@@ -130,16 +130,24 @@
 
 		private var drawnLine: CTLine?
 		private var originX: CGFloat = 0
+		/// المسطرة: ضغطة أطول شوي وبعدها سحب (عشان التطبيق يفرق بين تمرير الصفحة وتحريك المسطرة)
+		private let rulerPress = UILongPressGestureRecognizer()
+		/// أشرطة التمرير اللي وقفناها وهو يسحب المسطرة
+		private var pausedScrollViews: [UIScrollView] = []
 
 		override init(frame: CGRect) {
 			super.init(frame: frame)
 			addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
 			let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
 			longPress.minimumPressDuration = 0.4
+			rulerPress.addTarget(self, action: #selector(handleRulerPress(_:)))
+			rulerPress.minimumPressDuration = 0.25
+			rulerPress.allowableMovement = 12
+			rulerPress.delegate = self
+			addGestureRecognizer(rulerPress)
+			// مع المسطرة: الضغطة الطويلة تحرك المسطرة بدل ما تحدد الآية
+			longPress.require(toFail: rulerPress)
 			addGestureRecognizer(longPress)
-			let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-			pan.delegate = self
-			addGestureRecognizer(pan)
 		}
 
 		required init?(coder: NSCoder) { fatalError() }
@@ -336,20 +344,40 @@
 			onTap?(ayahID(at: gesture.location(in: self)))
 		}
 
-		@objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-			guard gesture.state == .began || gesture.state == .changed, slotHeight > 0 else { return }
+		@objc private func handleRulerPress(_ gesture: UILongPressGestureRecognizer) {
+			switch gesture.state {
+			case .began:
+				UIImpactFeedbackGenerator(style: .light).impactOccurred()
+				// نوقف تمرير الصفحة وتقليبها لين يشيل إصبعه
+				pausedScrollViews = []
+				var view = superview
+				while let current = view {
+					if let scroll = current as? UIScrollView, scroll.isScrollEnabled {
+						scroll.isScrollEnabled = false
+						pausedScrollViews.append(scroll)
+					}
+					view = current.superview
+				}
+				moveRuler(with: gesture)
+			case .changed:
+				moveRuler(with: gesture)
+			default:
+				pausedScrollViews.forEach { $0.isScrollEnabled = true }
+				pausedScrollViews = []
+			}
+		}
+
+		private func moveRuler(with gesture: UIGestureRecognizer) {
+			guard slotHeight > 0 else { return }
 			let overdraw = (bounds.height - slotHeight) / 2
 			let y = gesture.location(in: self).y - overdraw
 			onRulerDrag?(Int(floor(y / slotHeight)))
 		}
 
-		/// سحب المسطرة يبدأ بس إذا المسطرة شغالة والسحب لفوق أو تحت (عشان تقليب الصفحات يبقى شغال)
+		/// سحب المسطرة يبدأ بس إذا المسطرة شغالة
 		override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-			// نتحكم بسحب المسطرة حقنا بس. أي سحب ثاني (مثل تقليب الصفحات) نخليه يشتغل عادي
-			guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === self else { return true }
-			guard rulerDragEnabled else { return false }
-			let velocity = pan.velocity(in: self)
-			return abs(velocity.y) > abs(velocity.x)
+			guard gestureRecognizer === rulerPress else { return true }
+			return rulerDragEnabled
 		}
 
 		@objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {
