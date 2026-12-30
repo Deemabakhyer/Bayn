@@ -19,6 +19,7 @@
 import Foundation
 import AVFoundation
 import Observation
+import UIKit
 import WhisperKit
 
 @MainActor
@@ -79,6 +80,25 @@ final class RecitationViewModel {
     }
 
     @ObservationIgnored private var kit: WhisperKit?
+    /// تحميل الموديل: مرة وحدة بس، حتى لو ضغط المايك أكثر من مرة وهو يحمّل
+    /// (قبل كان ينبني موديلين مع بعض ويطيح التطبيق من الذاكرة)
+    @ObservationIgnored private var loadTask: Task<WhisperKit, Error>?
+    @ObservationIgnored private var memoryObserver: NSObjectProtocol?
+
+    init() {
+        // إذا الجهاز قرب تخلص ذاكرته: نوقف المايك ونفك الموديل بدل ما ينقفل التطبيق
+        memoryObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                print("⚠️ الذاكرة قربت تخلص: وقفنا المايك")
+                self.stop()
+                self.kit = nil
+                self.loadTask = nil
+            }
+        }
+    }
     @ObservationIgnored private var loopTask: Task<Void, Never>?
     @ObservationIgnored private var expected: [Expected] = []
     @ObservationIgnored private var lines: [LineSpan] = []
@@ -132,12 +152,19 @@ final class RecitationViewModel {
                 self.stop()
                 return
             }
+            // بدون مايك (مثل بعض أجهزة المحاكي) تشغيل التسجيل يطيّح التطبيق
+            guard AVAudioSession.sharedInstance().isInputAvailable else {
+                print("⚠️ ما فيه مايك متاح")
+                self.stop()
+                return
+            }
             do {
                 let kit = try await self.loadModel()
                 guard !Task.isCancelled else { return }
                 let session = AVAudioSession.sharedInstance()
-                try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-                try? session.setActive(true)
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+                try session.setActive(true)
+                guard !Task.isCancelled else { return }
                 try kit.audioProcessor.startRecordingLive(inputDeviceID: nil, callback: nil)
                 self.clipStart = kit.audioProcessor.audioSamples.count
                 self.lastProgressSample = self.clipStart
@@ -155,7 +182,11 @@ final class RecitationViewModel {
     func stop() {
         loopTask?.cancel()
         loopTask = nil
-        if state == .listening { kit?.audioProcessor.stopRecording() }
+        if state == .listening {
+            kit?.audioProcessor.stopRecording()
+            // نرجع الصوت للتشغيل العادي عشان القارئ يشتغل بعد المايك
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        }
         state = .idle
         currentAyahID = nil
         currentWords = nil
@@ -179,6 +210,20 @@ final class RecitationViewModel {
     /// يحمّل موديل ترتيل اللي داخل التطبيق (مرة وحدة)
     private func loadModel() async throws -> WhisperKit {
         if let kit { return kit }
+        if let loadTask { return try await loadTask.value }
+        let task = Task { try await Self.makeKit() }
+        loadTask = task
+        do {
+            let loaded = try await task.value
+            kit = loaded
+            return loaded
+        } catch {
+            loadTask = nil
+            throw error
+        }
+    }
+
+    private static func makeKit() async throws -> WhisperKit {
         guard let folder = Self.modelFolder() else {
             throw NSError(domain: "Bayn", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "ما لقيت ملفات الموديل داخل التطبيق"])
@@ -191,9 +236,7 @@ final class RecitationViewModel {
             load: true,
             download: false
         )
-        let loaded = try await WhisperKit(config)
-        kit = loaded
-        return loaded
+        return try await WhisperKit(config)
     }
 
     /// مكان الموديل داخل التطبيق: المجلد اللي فيه AudioEncoder.mlmodelc
