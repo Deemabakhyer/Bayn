@@ -116,7 +116,8 @@
                 return Self.maqrooPostScriptName
             }
 
-            let uiFontName = "thmanyahsans-Regular"
+            /// خط الواجهة: ثمانية، أو الخط اللي اختاره المستخدم
+            var uiFontName: String { FontChoice.shared.resolve("thmanyahsans-Regular") }
             /// حجم الخط: يتحسب مرة وحدة عشان أطول سطر في المصحف يدخل في عرض الشاشة، والـ١٥ سطر تدخل في طولها
             private(set) var fontSize: CGFloat = 20
             /// طول السطر الواحد (طول الشاشة مقسوم على ١٥)

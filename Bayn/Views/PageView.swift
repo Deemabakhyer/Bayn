@@ -180,9 +180,10 @@ import SwiftUI
 					}
 
 				case .bismillah:
-					Text(viewModel.bismillahText(line))
+					// البسملة كمان تتلون فيها الحروف الصعبة
+					Text(coloredLetters(viewModel.bismillahText(line),
+										base: darkCard ? Color("Primary") : viewModel.textColor(dark: isDarkMode)))
 						.font(.custom(viewModel.quranFontName, size: fontSize))
-						.foregroundStyle(darkCard ? Color("Primary") : viewModel.textColor(dark: isDarkMode))
 						.lineLimit(1)
 						.minimumScaleFactor(0.5)
 						.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -221,6 +222,23 @@ import SwiftUI
 			.frame(maxWidth: .infinity)
 			.opacity(isDimmed ? (isDarkMode ? 0.35 : 0.28) : 1)
 
+		}
+
+		/// النص بلونه، والحروف الصعبة كل حرف بلونه (مع حركاته)
+		private func coloredLetters(_ text: String, base: Color) -> AttributedString {
+			let colors = viewModel.letterColors
+			var result = AttributedString()
+			for char in text {
+				var piece = AttributedString(String(char))
+				if let first = char.unicodeScalars.first,
+				   let color = colors[ReadingColors.baseLetter(of: Character(first))] {
+					piece.foregroundColor = Color(uiColor: color)
+				} else {
+					piece.foregroundColor = base
+				}
+				result += piece
+			}
+			return result
 		}
 
 		/// الآية الملونة: المحددة بس (اللي عليها علامة تطلع لها أيقونة على رقمها بدل التلوين)

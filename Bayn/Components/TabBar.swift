@@ -160,8 +160,8 @@
 		/// مقروء إذا اختاره المستخدم، وإلا ثمانية (مقروء أكبر شوي لأنه يطلع أصغر)
 		private var labelFont: Font {
 			fontStyleRaw == QuranFontStyle.readable.rawValue
-				? .custom("Maqroo-Regular", size: 13)
-				: .custom("thmanyahsans-Regular", size: 11)
+				? .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: 13)
+				: .custom(FontChoice.shared.resolve("thmanyahsans-Regular"), size: 11)
 		}
 
 		var body: some View {

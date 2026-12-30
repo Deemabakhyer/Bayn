@@ -54,13 +54,13 @@ struct PlayerBar: View {
                 VStack(spacing: 4) {
                     HStack(spacing: 6) {
                         Text(audio.reciter.name)
-                            .font(.custom("thmanyahsans-Bold", size: 22))
+                            .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 22))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Color.Lilac)
                     }
                     Text(audio.nowPlayingSubtitle)
-                        .font(.custom("thmanyahsans-Medium", size: 15))
+                        .font(.custom(FontChoice.shared.resolve("thmanyahsans-Medium"), size: 15))
                         .foregroundStyle(Color.Parchment.opacity(0.6))
                 }
                 .lineLimit(1)
@@ -120,7 +120,7 @@ struct PlayerBar: View {
             Text("-" + Self.time(max(audio.duration - fraction * audio.duration, 0)))
                 .frame(width: 50, alignment: .trailing)
         }
-        .font(.custom("thmanyahsans-Medium", size: 14))
+        .font(.custom(FontChoice.shared.resolve("thmanyahsans-Medium"), size: 14))
         .foregroundStyle(Color.Parchment.opacity(0.6))
         .monospacedDigit()
     }
@@ -131,7 +131,7 @@ struct PlayerBar: View {
         HStack {
             Button(action: audio.cycleRate) {
                 Text(Self.rateLabel(audio.rate))
-                    .font(.custom("thmanyahsans-Bold", size: 19))
+                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 19))
                     .frame(width: 52, height: 44)
             }
             .accessibilityLabel("السرعة")

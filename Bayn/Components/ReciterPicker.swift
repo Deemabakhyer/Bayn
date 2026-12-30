@@ -16,7 +16,7 @@ struct ReciterPicker: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("القارئ")
-                    .font(.custom("thmanyahsans-Bold", size: 20))
+                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 20))
                     .foregroundStyle(Color("Font"))
                     .padding(.bottom, 4)
 
@@ -28,9 +28,9 @@ struct ReciterPicker: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(reciter.name)
-                                    .font(.custom("thmanyahsans-Medium", size: 17))
+                                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Medium"), size: 17))
                                 Text(reciter.style)
-                                    .font(.custom("thmanyahsans-Regular", size: 13))
+                                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Regular"), size: 13))
                                     .opacity(0.6)
                             }
                             Spacer()

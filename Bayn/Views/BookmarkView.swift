@@ -16,22 +16,22 @@ struct BookmarkTheme {
 
 extension Font {
 	static func maqroo(_ size: CGFloat, relativeTo style: TextStyle) -> Font {
-		.custom("Maqroo-Regular", size: size, relativeTo: style)
+		.custom(FontChoice.shared.resolve("Maqroo-Regular"), size: size, relativeTo: style)
 	}
 
 	/// خط الواجهة حسب الإعدادات: مقروء إذا اختاره المستخدم، وإلا ثمانية
 	static func bayn(_ size: CGFloat, relativeTo style: TextStyle, fontStyle: QuranFontStyle,
 					 bold: Bool = false) -> Font {
 		switch fontStyle {
-		case .readable: .custom("Maqroo-Regular", size: size, relativeTo: style)
-		case .uthmani:  .custom(bold ? "thmanyahsans-Bold" : "thmanyahsans-Regular", size: size, relativeTo: style)
+		case .readable: .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: size, relativeTo: style)
+		case .uthmani:  .custom(FontChoice.shared.resolve(bold ? "thmanyahsans-Bold" : "thmanyahsans-Regular"), size: size, relativeTo: style)
 		}
 	}
 
 	/// خط نص الآية حسب الإعدادات: العثماني أو مقروء
 	static func baynQuran(_ size: CGFloat, relativeTo style: TextStyle, fontStyle: QuranFontStyle) -> Font {
 		switch fontStyle {
-		case .readable: .custom("Maqroo-Regular", size: size, relativeTo: style)
+		case .readable: .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: size, relativeTo: style)
 		case .uthmani:  .custom("KFGQPCHAFSUthmanicScript-Regula", size: size, relativeTo: style)
 		}
 	}

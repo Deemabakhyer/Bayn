@@ -119,7 +119,7 @@ struct SearchField: View {
     private func surahRow(_ surah: Surah) -> some View {
         HStack {
             Text("سورة \(surah.name)")
-                .font(.custom("thmanyahsans-Bold", size: 17))
+                .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 17))
                 .foregroundStyle(Color("Font"))
             Spacer()
             Text("\(surah.ayahCount.arabicDigits) آية")
@@ -134,7 +134,7 @@ struct SearchField: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("سورة \(viewModel.surah(ayah.sura)?.name ?? "")")
-                    .font(.custom("thmanyahsans-Bold", size: 15))
+                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 15))
                     .foregroundStyle(Color("Font"))
                 Spacer()
                 Text("الآية \(ayah.number.arabicDigits)")

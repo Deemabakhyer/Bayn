@@ -167,6 +167,45 @@ enum QuranFonts {
     }
 }
 
+/// الخط اللي اختاره المستخدم: يتطبق على التطبيق كله (مو بس المصحف) لما يكون الخط «مقروء».
+/// الشاشات اللي تسأله تتحدث لحالها لما يتغير
+@MainActor
+@Observable
+final class FontChoice {
+    static let shared = FontChoice()
+
+    private(set) var name = UserDefaults.standard.string(forKey: QuranFonts.key) ?? ""
+    private(set) var style = UserDefaults.standard.string(forKey: "bayn.fontStyle") ?? ""
+    @ObservationIgnored private var observer: NSObjectProtocol?
+
+    private init() {
+        observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reload() }
+        }
+    }
+
+    private func reload() {
+        let defaults = UserDefaults.standard
+        let newName = defaults.string(forKey: QuranFonts.key) ?? ""
+        let newStyle = defaults.string(forKey: "bayn.fontStyle") ?? ""
+        if newName != name { name = newName }
+        if newStyle != style { style = newStyle }
+    }
+
+    /// الخط المختار شغال؟
+    var isActive: Bool {
+        style == QuranFontStyle.readable.rawValue && !name.isEmpty && UIFont(name: name, size: 12) != nil
+    }
+
+    /// خطوط التطبيق (ثمانية ومقروء): تتبدل بالخط المختار
+    func resolve(_ base: String) -> String {
+        guard isActive else { return base }
+        return base.hasPrefix("thmanyah") || base.hasPrefix("Maqroo") ? name : base
+    }
+}
+
 // MARK: - بطاقات الإعدادات
 
 /// شكل البطاقات نفسه حق صفحة الإعدادات
