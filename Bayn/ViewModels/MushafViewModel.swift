@@ -512,6 +512,8 @@
             
             private func toggleBookmark() {
                 guard let id = selectedAyahID else { return }
+                // بعد الحفظ ما تبقى الآية ملونة، تكفي العلامة على رقمها
+                defer { selectedAyahID = nil }
                 if bookmarkList.contains(id) {
                     bookmarkList.removeAll { $0 == id }
                 } else {

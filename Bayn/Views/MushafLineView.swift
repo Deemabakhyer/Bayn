@@ -199,11 +199,11 @@
 					}
 				}
 			}
-			// رقم الآية المحفوظة يبقى واضح بلون التطبيق، وفوقه علامة صغيرة (تنرسم تحت)
-			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) && !hiddenIDs.contains(segment.ayahID) {
+			// علامة الآية المحفوظة تختفي، ومكانها علامة مفرّغة وسطها رقم الآية (تنرسم تحت)
+			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
 				let range = Self.markerRange(of: segment)
 				if range.length > 0 {
-					text.addAttribute(colorKey, value: accent.cgColor, range: range)
+					text.addAttribute(colorKey, value: UIColor.clear.cgColor, range: range)
 				}
 			}
 
@@ -292,19 +292,33 @@
 			CTLineDraw(ctLine, context)
 			context.restoreGState()
 
-			// علامة المرجعية: علامة صغيرة فوق رقم الآية، والرقم نفسه يبقى يبان
+			// علامة المرجعية: علامة مفرّغة مكان رقم الآية، وسطها الرقم.
+			// تنرسم داخل مكان الرقم نفسه، فالأسطر تبقى مرتبة وما تتحرك
 			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
 				let range = Self.markerRange(of: segment)
 				guard range.length > 0 else { continue }   // رقم الآية مو في هذا السطر
 				let marker = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
-				let size = max(8, marker.height * 0.34)
-				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .bold)
-				guard let icon = UIImage(systemName: "bookmark.fill", withConfiguration: config)?
+				let height = min(marker.height, marker.width * 1.5) * 0.95
+				let config = UIImage.SymbolConfiguration(pointSize: height * 0.78, weight: .regular)
+				guard let icon = UIImage(systemName: "bookmark", withConfiguration: config)?
 					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
 				let iconRect = CGRect(x: marker.midX - icon.size.width / 2,
-									  y: marker.minY - icon.size.height * 0.75,
+									  y: marker.midY - icon.size.height / 2,
 									  width: icon.size.width, height: icon.size.height)
 				icon.draw(in: iconRect)
+
+				// رقم الآية وسط العلامة (فوق النص شوي لأن تحتها مقصوص)
+				let number = Int(segment.ayahID.split(separator: ":").last ?? "") ?? 0
+				let label = number.arabicDigits as NSString
+				let fontSize = max(7, icon.size.height * (label.length > 2 ? 0.28 : 0.36))
+				let attrs: [NSAttributedString.Key: Any] = [
+					.font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+					.foregroundColor: accent
+				]
+				let size = label.size(withAttributes: attrs)
+				label.draw(at: CGPoint(x: iconRect.midX - size.width / 2,
+									   y: iconRect.minY + iconRect.height * 0.42 - size.height / 2),
+						   withAttributes: attrs)
 			}
 		}
 
