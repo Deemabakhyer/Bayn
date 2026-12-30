@@ -102,6 +102,11 @@
             
             // MARK: - أسئلة الشاشة
             
+            /// أول صفحة في التطبيق لصفحة المصحف المطبوع (للصفحات المحفوظة من قبل ما تنقسم الصفحات)
+            func pageIndex(forMushafPage number: Int) -> Int? {
+                pages.first { $0.number == number }?.index
+            }
+
             func surah(_ number: Int) -> Surah? {
                 guard number >= 1, number <= surahs.count else { return nil }
                 return surahs[number - 1]
@@ -534,7 +539,7 @@
                             return RecitationViewModel.Part(ayahID: segment.ayahID, firstWord: segment.firstWord,
                                                             words: words, endsAyah: endsAyah)
                         }
-                        if !parts.isEmpty { lines.append(RecitationViewModel.Line(page: page.number, parts: parts)) }
+                        if !parts.isEmpty { lines.append(RecitationViewModel.Line(page: page.index, parts: parts)) }
                     }
                 }
                 recitation.start(lines: lines)
@@ -725,21 +730,34 @@
                 var builtPages: [Page] = []
                 var map: [String: Int] = [:]
                 for number in linesByPage.keys.sorted() {
-                    let lines = linesByPage[number] ?? []
-                    var ids: [String] = []
-                    for line in lines {
-                        for segment in line.segments where ids.last != segment.ayahID {
-                            ids.append(segment.ayahID)
-                            if map[segment.ayahID] == nil { map[segment.ayahID] = number }
+                    // الصفحة اللي فيها أكثر من سورة تنقسم: كل سورة في صفحة لحالها،
+                    // وبما إن الصفحة صارت أقصر، أسطرها تجي في نص الصفحة
+                    for lines in Self.splitBySurah(linesByPage[number] ?? []) {
+                        let index = builtPages.count + 1
+                        var ids: [String] = []
+                        for line in lines {
+                            for segment in line.segments where ids.last != segment.ayahID {
+                                ids.append(segment.ayahID)
+                                if map[segment.ayahID] == nil { map[segment.ayahID] = index }
+                            }
                         }
+                        let pageAyahs = ids.compactMap { ayahByID[$0] }
+                        let first = pageAyahs.first.flatMap { ayah in surah(ayah.sura).map { $0.startIndex + ayah.number - 1 } } ?? 0
+                        let juz = (juzStarts.lastIndex { $0 <= first } ?? 0) + 1
+                        builtPages.append(Page(index: index, number: number, lines: lines, ayahs: pageAyahs, juz: juz))
                     }
-                    let pageAyahs = ids.compactMap { ayahByID[$0] }
-                    let first = pageAyahs.first.flatMap { ayah in surah(ayah.sura).map { $0.startIndex + ayah.number - 1 } } ?? 0
-                    let juz = (juzStarts.lastIndex { $0 <= first } ?? 0) + 1
-                    builtPages.append(Page(number: number, lines: lines, ayahs: pageAyahs, juz: juz))
                 }
                 pages = builtPages
                 pageOfAyah = map
+                // مكان كلمات كل آية بترتيب الصفحات الجديد (عشان الصفحة تمشي مع القارئ)
+                wordMap = [:]
+                for page in builtPages {
+                    for line in page.lines {
+                        for segment in line.segments where segment.wordCount > 0 && wordMap[segment.ayahID]?.last?.page != page.index {
+                            wordMap[segment.ayahID, default: []].append((page.index, segment.firstWord))
+                        }
+                    }
+                }
                 wordPages = wordMap
                 uthmaniWordsByID = uthmaniWords
 
@@ -753,11 +771,24 @@
                     }
                 }
                 
-                if pages.count != 604 || ayahs.count != 6236 {
+                if Set(pages.map(\.number)).count != 604 || ayahs.count != 6236 {
                     print("⚠️ عدد الصفحات أو الآيات غلط: \(pages.count) / \(ayahs.count)")
                 }
             }
             
+            /// يقسم أسطر الصفحة عند كل اسم سورة (إذا الصفحة فيها أكثر من سورة)
+            private static func splitBySurah(_ lines: [MushafLine]) -> [[MushafLine]] {
+                var groups: [[MushafLine]] = []
+                for line in lines {
+                    if line.kind == .surahTitle || groups.isEmpty {
+                        groups.append([line])
+                    } else {
+                        groups[groups.count - 1].append(line)
+                    }
+                }
+                return groups.filter { !$0.isEmpty }
+            }
+
             /// يقسم السطر لأجزاء آيات: كل علامة ۝ رقم تنهي آية، واللي بعدها الآية اللي بعدها
             private static func segments(in text: String, sura: Int, startAya: Int,
                                          wordsSoFar: inout [String: Int]) -> [MushafLine.Segment] {

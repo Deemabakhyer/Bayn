@@ -101,7 +101,8 @@
 			.animation(.smooth, value: router.isShowingSettings)
 			// يرجع لآخر صفحة قرأتها، ويحفظ الصفحة كل ما تتغير (لكرت "أكمل من حيث توقفت")
 			.task {
-				if let page = ReadingProgress.savedPage {
+				if let page = ReadingProgress.savedPage
+					?? ReadingProgress.takeOldMushafPage().flatMap({ mushaf.pageIndex(forMushafPage: $0) }) {
 					mushaf.currentPage = page
 					mushaf.scrollTarget = page
 				}

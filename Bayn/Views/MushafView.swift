@@ -14,7 +14,7 @@
         @Environment(\.scenePhase) private var scenePhase
         
         // آخر صفحة فتحها المستخدم (تنقرأ مرة وحدة عند تشغيل التطبيق)
-        private static let lastPageKey = "lastOpenedPage"
+        private static let lastPageKey = "lastOpenedPageIndex"
         private static var didRestoreLastPage = false
 
         var body: some View {
@@ -31,7 +31,7 @@
                                 ForEach(viewModel.pages) { page in
                                     PageView(page: page, viewModel: viewModel)
                                         .containerRelativeFrame(.horizontal)
-                                        .id(page.number)
+                                        .id(page.index)
                                 }
                             }
                             .scrollTargetLayout()
