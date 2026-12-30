@@ -71,8 +71,8 @@
 					}
 
 					VStack(spacing: 10) {
-						// شريط القارئ: يبقى ظاهر حتى لو اختفت البارات
-						if audio.isActive {
+						// شريط القارئ: يختفي مع باقي الأشرطة لما تلمس الصفحة (والتلاوة تكمل)، عشان ما يغطي على القراءة
+						if audio.isActive && showsBar {
 							PlayerBar(audio: audio)
 								.padding(.horizontal, 16)
 								.transition(.move(edge: .bottom).combined(with: .opacity))
