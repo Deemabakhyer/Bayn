@@ -191,11 +191,11 @@
 					}
 				}
 			}
-			// رقم الآية المحفوظة يختفي، وتحل مكانه أيقونة العلامة (تنرسم تحت)
-			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
+			// رقم الآية المحفوظة يبقى واضح بلون التطبيق، وفوقه علامة صغيرة (تنرسم تحت)
+			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) && !hiddenIDs.contains(segment.ayahID) {
 				let range = Self.markerRange(of: segment)
 				if range.length > 0 {
-					text.addAttribute(colorKey, value: UIColor.clear.cgColor, range: range)
+					text.addAttribute(colorKey, value: accent.cgColor, range: range)
 				}
 			}
 
@@ -284,17 +284,17 @@
 			CTLineDraw(ctLine, context)
 			context.restoreGState()
 
-			// علامة المرجعية: أيقونة مكان رقم الآية (علامة النهاية ۝) بدل ما تتلون الآية كلها
+			// علامة المرجعية: علامة صغيرة فوق رقم الآية، والرقم نفسه يبقى يبان
 			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
 				let range = Self.markerRange(of: segment)
 				guard range.length > 0 else { continue }   // رقم الآية مو في هذا السطر
 				let marker = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
-				let size = max(10, min(marker.width, marker.height) * 0.62)
-				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+				let size = max(8, marker.height * 0.34)
+				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .bold)
 				guard let icon = UIImage(systemName: "bookmark.fill", withConfiguration: config)?
 					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
 				let iconRect = CGRect(x: marker.midX - icon.size.width / 2,
-									  y: marker.midY - icon.size.height / 2,
+									  y: marker.minY - icon.size.height * 0.75,
 									  width: icon.size.width, height: icon.size.height)
 				icon.draw(in: iconRect)
 			}
