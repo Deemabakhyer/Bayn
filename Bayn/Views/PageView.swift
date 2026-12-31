@@ -1,15 +1,15 @@
-//
-//  PageView.swift
-//  Bayn
-//
+	//
+	//  PageView.swift
+	//  Bayn
+	//
 
-import SwiftUI
+	import SwiftUI
 
-/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
+	/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
 	struct PageView: View {
 
-    let page: Page
-    var viewModel: MushafViewModel
+		let page: Page
+		var viewModel: MushafViewModel
 
 		@Environment(\.colorScheme) private var colorScheme
 		/// السطر اللي عليه المسطرة (إذا ما فيه آية محددة)
@@ -38,23 +38,29 @@ import SwiftUI
 
 		private var rowSpacing: CGFloat { isCustomLayout ? lineSpacing : 0 }
 
+		/// هامش سفلي إضافي فقط في وضع التمرير المخصص حتى لا يختفي آخر سطر خلف المشغل
+		private var playerBottomClearance: CGFloat {
+			(isCustomLayout && viewModel.barsVisible && viewModel.audio.isActive) ? 16 : 0
+		}
+
 		var body: some View {
 			VStack(spacing: 0) {
 
-                // فوق: رأس السورة إذا بدأت من أول الصفحة، وإلا اسم السورة والجزء
-                           ZStack {
-                               if page.lines.first?.kind == .surahTitle,
-                                  let sura = page.lines.first?.sura,
-                                  let surah = viewModel.surah(sura) {
-                                   SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
-                                               quranFontName: viewModel.quranFontName, nameSize: 30)
-                               } else if let sura = page.lines.first(where: { $0.kind == .text })?.sura,
-                                         let surah = viewModel.surah(sura) {
-                                   PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
-                               }
-                           }
-                           .frame(maxWidth: .infinity)
-                           .frame(height: page.lines.first?.kind == .surahTitle ? 56 : MushafLayout.topArea)
+				// فوق: رأس السورة إذا بدأت من أول الصفحة، وإلا اسم السورة والجزء
+				ZStack {
+					if page.lines.first?.kind == .surahTitle,
+					   let suraNumber = page.lines.first?.sura,
+					   let surah = viewModel.surah(suraNumber) {
+						SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
+									quranFontName: viewModel.quranFontName, nameSize: 30)
+					} else if let suraNumber = page.lines.first(where: { $0.kind == .text })?.sura,
+							  let surah = viewModel.surah(suraNumber) {
+						PageTopRow(surahName: surah.name, juz: page.juz, fontName: viewModel.uiFontName)
+					}
+				}
+				.frame(maxWidth: .infinity)
+				.frame(height: page.lines.first?.kind == .surahTitle ? 56 : MushafLayout.topArea)
+
 				// الأسطر
 				GeometryReader { geo in
 					content(width: geo.size.width, height: geo.size.height)
@@ -79,8 +85,9 @@ import SwiftUI
 
 		@ViewBuilder
 		private func content(width: CGFloat, height: CGFloat) -> some View {
+			let effectiveWidth = max(width, 1)
 			if isCustomLayout {
-				let lines = viewModel.reflow(page.lines, width: width, fontSize: fontSize,
+				let lines = viewModel.reflow(page.lines, width: effectiveWidth, fontSize: fontSize,
 											 wordSpacing: wordSpacing)
 				ScrollViewReader { proxy in
 					ScrollView(.vertical, showsIndicators: false) {
@@ -159,7 +166,7 @@ import SwiftUI
 			}
 		}
 
-    // MARK: - السطر
+		// MARK: - السطر
 
 		@ViewBuilder
 		private func row(_ index: Int, in lines: [MushafLine]) -> some View {
@@ -171,12 +178,16 @@ import SwiftUI
 			Group {
 				switch line.kind {
 				case .surahTitle:
-                    if index > 0, let surah = viewModel.surah(line.sura) {
-						SurahHeader(surah: surah, juz: page.juz, uiFontName: viewModel.uiFontName,
-									quranFontName: viewModel.quranFontName,
-									nameSize: fontSize * 1.2)
-							.contentShape(Rectangle())
-							.onTapGesture { viewModel.tapPage() }
+					if index > 0, let surah = viewModel.surah(line.sura) {
+						SurahHeader(
+							surah: surah,
+							juz: page.juz,
+							uiFontName: viewModel.uiFontName,
+							quranFontName: viewModel.quranFontName,
+							nameSize: fontSize * 1.2
+						)
+						.contentShape(Rectangle())
+						.onTapGesture { viewModel.tapPage() }
 					}
 
 				case .bismillah:
@@ -221,7 +232,6 @@ import SwiftUI
 			}
 			.frame(maxWidth: .infinity)
 			.opacity(isDimmed ? (isDarkMode ? 0.35 : 0.28) : 1)
-
 		}
 
 		/// النص بلونه، والحروف الصعبة كل حرف بلونه (مع حركاته)
@@ -258,7 +268,7 @@ import SwiftUI
 			}
 		}
 
-    // MARK: - المسطرة
+		// MARK: - المسطرة
 
 		/// الأسطر اللي عليها المسطرة: أسطر الآية المحددة، أو السطر اللي اختاره المستخدم
 		private func rulerTargets(in lines: [MushafLine]) -> Set<Int> {
@@ -273,15 +283,15 @@ import SwiftUI
 			return lines.firstIndex { Self.isRulerLine($0) }.map { [$0] } ?? []
 		}
 
-    private func tap(line index: Int, ayahID: String?) {
-        if viewModel.selectedAyahID != nil {
-            viewModel.clearSelection()
-        } else if viewModel.isActive(.ruler) {
-            rulerLine = index      // المسطرة تنتقل للسطر اللي انضغط
-        } else {
-            viewModel.barsVisible.toggle()
-        }
-    }
+		private func tap(line index: Int, ayahID: String?) {
+			if viewModel.selectedAyahID != nil {
+				viewModel.clearSelection()
+			} else if viewModel.isActive(.ruler) {
+				rulerLine = index      // المسطرة تنتقل للسطر اللي انضغط
+			} else {
+				viewModel.barsVisible.toggle()
+			}
+		}
 
 		/// سحب المسطرة: تنتقل لأقرب سطر آيات
 		private func moveRuler(to index: Int, in lines: [MushafLine]) {
@@ -298,61 +308,62 @@ import SwiftUI
 		}
 	}
 
-// MARK: - السطر الصغير فوق الصفحة
+	// MARK: - السطر الصغير فوق الصفحة
 
-struct PageTopRow: View {
-    let surahName: String
-    let juz: Int
-    let fontName: String
+	struct PageTopRow: View {
+		let surahName: String
+		let juz: Int
+		let fontName: String
 
-    var body: some View {
-        HStack {
-            Text(surahName)
-            Spacer()
-            Text("الجزء \(juz.arabicDigits)")
-        }
-        .font(.custom(fontName, size: 13))
-        .foregroundStyle(Color("Font").opacity(0.6))
-    }
-}
+		var body: some View {
+			HStack {
+				Text(surahName)
+				Spacer()
+				Text("الجزء \(juz.arabicDigits)")
+			}
+			.font(.custom(fontName, size: 13))
+			.foregroundStyle(Color("Font").opacity(0.6))
+		}
+	}
 
-// MARK: - رأس السورة (مؤقت لين يجي التصميم الجديد)
+	// MARK: - رأس السورة (مؤقت لين يجي التصميم الجديد)
 
-struct SurahHeader: View {
-    let surah: Surah
-    let juz: Int
-    let uiFontName: String
-    let quranFontName: String
-    let nameSize: CGFloat
+	struct SurahHeader: View {
+		let surah: Surah
+		let juz: Int
+		let uiFontName: String
+		let quranFontName: String
+		let nameSize: CGFloat
 
-    var body: some View {
-        HStack(alignment: .lastTextBaseline, spacing: 10) {
-            Text(surah.name)
-                .font(.custom(quranFontName, size: nameSize))
-                .foregroundStyle(Color("Font"))
-                .padding(.horizontal, 10)
-                .background {
-                    // الشعاع ورا اسم السورة أخف عشان الاسم يبان
-                    Image("SurahOrnament")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: nameSize * 3.8)
-                        .opacity(0.15)
-                        .offset(y: 4)
-                        .opacity(0.35)
-                }
+		var body: some View {
+			HStack(alignment: .lastTextBaseline, spacing: 10) {
+				Text(surah.name)
+					.font(.custom(quranFontName, size: nameSize))
+					.foregroundStyle(Color("Font"))
+					.padding(.horizontal, 10)
+					.background {
+						// الشعاع ورا اسم السورة أخف عشان الاسم يبان
+						Image("SurahOrnament")
+							.resizable()
+							.scaledToFit()
+							.frame(width: nameSize * 3.8)
+							.opacity(0.15)
+							.offset(y: 4)
+							.opacity(0.35)
+					}
 
-            Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")
-                .font(.custom(uiFontName, size: 11))
-                .foregroundStyle(Color("Font").opacity(0.5))
+				Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")
+					.font(.custom(uiFontName, size: 11))
+					.foregroundStyle(Color("Font").opacity(0.5))
 
-            Spacer(minLength: 0)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-    }
-}
-#Preview {
-    MushafView(viewModel: MushafViewModel())
-        .environment(\.layoutDirection, .rightToLeft)
-}
+				Spacer(minLength: 0)
+			}
+			.lineLimit(1)
+			.minimumScaleFactor(0.5)
+		}
+	}
+
+	#Preview {
+		MushafView(viewModel: MushafViewModel())
+			.environment(\.layoutDirection, .rightToLeft)
+	}

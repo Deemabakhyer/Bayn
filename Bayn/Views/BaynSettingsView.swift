@@ -144,7 +144,7 @@ struct BaynSettingsView: View {
 				Text("الإعدادات")
 					.font(AppFont.ui(size: fontStyle == .readable ? 38 : 32, style: fontStyle))
 					.foregroundStyle(primaryText)
-					.environment(\.layoutDirection, .rightToLeft)
+					.environment(\.layoutDirection, .leftToRight)
 					.multilineTextAlignment(.trailing)
 					.background(alignment: .top) {
 						BurstAccent()
@@ -176,7 +176,7 @@ struct BaynSettingsView: View {
 				.font(AppFont.quranPreview(size: previewFontSize, style: fontStyle))
 				.foregroundStyle(primaryText)
 				.lineSpacing(viewModel.state.lineSpacing)
-				.environment(\.layoutDirection, .rightToLeft)
+				.environment(\.layoutDirection, .leftToRight)
 				.frame(maxWidth: .infinity, alignment: .center)
 				.multilineTextAlignment(.center)
 				.padding(.vertical, 4)
@@ -267,7 +267,7 @@ struct BaynSettingsView: View {
 				Text("إظهار الحركات")
 					.font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
 					.foregroundStyle(primaryText.opacity(0.9))
-					.environment(\.layoutDirection, .rightToLeft)
+					.environment(\.layoutDirection, .leftToRight)
 			}
 		}
 		.padding(20)
@@ -339,7 +339,7 @@ struct BaynSettingsView: View {
 						Text(option[keyPath: label])
 							.font(AppFont.ui(size: 17, style: fontStyle))
 							.foregroundStyle(isSelected ? selectedSegmentText : unselectedSegmentText)
-							.environment(\.layoutDirection, .rightToLeft)
+							.environment(\.layoutDirection, .leftToRight)
 							.multilineTextAlignment(.center)
 							.frame(maxWidth: .infinity)
 							.frame(height: 48)
