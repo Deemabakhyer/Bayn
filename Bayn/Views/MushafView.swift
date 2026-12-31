@@ -12,9 +12,12 @@
         var viewModel: MushafViewModel
 
         @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.colorScheme) private var colorScheme
+        /// زر الإعدادات في شريط التنقل فوق (التنقل نفسه في RootView)
+        @Environment(SettingsRouter.self) private var router: SettingsRouter?
         
         // آخر صفحة فتحها المستخدم (تنقرأ مرة وحدة عند تشغيل التطبيق)
-        private static let lastPageKey = "lastOpenedPage"
+        private static let lastPageKey = "lastOpenedPageIndex"
         private static var didRestoreLastPage = false
 
         var body: some View {
@@ -22,7 +25,8 @@
 
             GeometryReader { geo in
                 ZStack(alignment: .leading) {   // leading = اليمين لأن الاتجاه عربي
-                    Color("Primary").ignoresSafeArea()
+                    // لون الصفحة من الإعدادات (لكل وضع لحاله)
+                    viewModel.pageColor(dark: colorScheme == .dark).ignoresSafeArea()
 
                     // الصفحات تتقلب بالسحب
                     ScrollViewReader { proxy in
@@ -31,7 +35,7 @@
                                 ForEach(viewModel.pages) { page in
                                     PageView(page: page, viewModel: viewModel)
                                         .containerRelativeFrame(.horizontal)
-                                        .id(page.number)
+                                        .id(page.index)
                                 }
                             }
                             .scrollTargetLayout()
@@ -65,7 +69,34 @@
                             onTap: { tool in viewModel.tapTool(tool) }
                         )
                         .padding(.leading, 12)
+                        // سحبة على الشريط لجهة الطرف تسكره
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 20).onEnded { value in
+                                let dx = value.translation.width, dy = value.translation.height
+                                if abs(dx) > 40, abs(dx) > abs(dy) * 1.5 {
+                                    viewModel.barsVisible = false
+                                }
+                            }
+                        )
                         .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+                }
+                // شريط التنقل: زر الإعدادات فوق على اليسار، يختفي ويظهر مع باقي الأشرطة
+                .overlay(alignment: .topTrailing) {
+                    if viewModel.barsVisible {
+                        Button {
+                            router?.isShowingSettings = true
+                        } label: {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 40, height: 40)
+                                .glassEffect(.regular, in: .circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("الإعدادات")
+                        .padding(.trailing, 12)
+                        .transition(.opacity)
                     }
                 }
                 .onAppear { viewModel.fit(to: geo.size) }
@@ -92,8 +123,15 @@
             // (مو مع كل تقليبة، عشان ما ينطلق reloadSettings كل مرة)
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { saveLastPage() }
+                // إحصائياتي: الوقت ينحسب بس والمصحف قدامه
+                if phase == .active { ReadingStats.shared.startReading() } else { ReadingStats.shared.stopReading() }
             }
-            .onDisappear { saveLastPage() }
+            .onAppear { ReadingStats.shared.startReading() }
+            .onDisappear {
+                saveLastPage()
+                ReadingStats.shared.stopReading()
+            }
+            .onChange(of: viewModel.currentPage) { _, page in ReadingStats.shared.turned(to: page) }
             // أي تغيير في الإعدادات يوصل للمصحف
             .onAppear { viewModel.reloadSettings() }
             // (ننتظر ربع ثانية بعد آخر تغيير، عشان ما نعيد ترتيب الصفحات مع كل ضغطة وتعلق الإعدادات)

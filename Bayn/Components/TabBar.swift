@@ -13,6 +13,9 @@
 		case quran = "المصحف"
 		case bookmarks = "المرجعيات"
 
+		/// التبويبات اللي تطلع في الشريط اللي تحت
+		static let tabBarCases: [AppTab] = [.quran, .bookmarks]
+
 		var icon: String {
 			switch self {
 			case .index:
@@ -27,10 +30,12 @@
 		}
 	}
 
-	/// أي شاشة داخل RootView تقدر تفتح الإعدادات من خلاله
+	/// أي شاشة داخل RootView تقدر تفتح الإعدادات أو الفهرس من خلاله
 	@Observable
 	final class SettingsRouter {
 		var isShowingSettings = false
+		/// الفهرس: يفتح من الشريط الجانبي
+		var isShowingIndex = false
 	}
 
 	struct RootView: View {
@@ -66,8 +71,8 @@
 					}
 
 					VStack(spacing: 10) {
-						// شريط القارئ: يبقى ظاهر حتى لو اختفت البارات
-						if audio.isActive {
+						// شريط القارئ: يختفي مع باقي الأشرطة لما تلمس الصفحة (والتلاوة تكمل)، عشان ما يغطي على القراءة
+						if audio.isActive && showsBar {
 							PlayerBar(audio: audio)
 								.padding(.horizontal, 16)
 								.transition(.move(edge: .bottom).combined(with: .opacity))
@@ -83,6 +88,16 @@
 				.animation(.smooth, value: showsBar)
 				.animation(.smooth, value: audio.isActive)
 				.environment(\.layoutDirection, .rightToLeft)
+				// الفهرس: من زر الشريط الجانبي، ويقفل لما تختار سورة
+				.sheet(isPresented: $router.isShowingIndex) {
+					IndexView(mushaf: mushaf) {
+						router.isShowingIndex = false
+						selection = .quran
+					}
+					.presentationDetents([.large])
+					.presentationBackground(Color("Primary"))
+					.environment(\.layoutDirection, .rightToLeft)
+				}
 				.sheet(isPresented: $audio.isReciterPickerPresented) {
 					ReciterPicker(audio: audio)
 						.presentationDetents([.medium, .large])
@@ -101,7 +116,8 @@
 			.animation(.smooth, value: router.isShowingSettings)
 			// يرجع لآخر صفحة قرأتها، ويحفظ الصفحة كل ما تتغير (لكرت "أكمل من حيث توقفت")
 			.task {
-				if let page = ReadingProgress.savedPage {
+				if let page = ReadingProgress.savedPage
+					?? ReadingProgress.takeOldMushafPage().flatMap({ mushaf.pageIndex(forMushafPage: $0) }) {
 					mushaf.currentPage = page
 					mushaf.scrollTarget = page
 				}
@@ -144,15 +160,16 @@
 		/// مقروء إذا اختاره المستخدم، وإلا ثمانية (مقروء أكبر شوي لأنه يطلع أصغر)
 		private var labelFont: Font {
 			fontStyleRaw == QuranFontStyle.readable.rawValue
-				? .custom("Maqroo-Regular", size: 13)
-				: .custom("thmanyahsans-Regular", size: 11)
+				? .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: 13)
+				: .custom(FontChoice.shared.resolve("thmanyahsans-Regular"), size: 11)
 		}
 
 		var body: some View {
 
 			HStack(spacing: 4) {
 
-				ForEach(AppTab.allCases, id: \.self) { tab in
+				// الفهرس انتقل للشريط الجانبي
+				ForEach(AppTab.tabBarCases, id: \.self) { tab in
 
 					let isOn = selection == tab
 

@@ -19,10 +19,20 @@ struct ContinueReading: Equatable {
 
 /// يحفظ آخر صفحة قرأتها عشان ترجع لها لو سكّرت التطبيق
 enum ReadingProgress {
-    private static let key = "lastReadPage"
+    /// ترتيب الصفحة في التطبيق (مو رقمها في المصحف، لأن الصفحات اللي فيها أكثر من سورة صارت تنقسم)
+    private static let key = "lastReadPageIndex"
+    /// المفتاح القديم: كان يحفظ رقم صفحة المصحف
+    private static let oldKey = "lastReadPage"
 
     static var savedPage: Int? {
         let page = UserDefaults.standard.integer(forKey: key)
+        return page > 0 ? page : nil
+    }
+
+    /// رقم صفحة المصحف المحفوظ من النسخة القديمة (مرة وحدة)
+    static func takeOldMushafPage() -> Int? {
+        let page = UserDefaults.standard.integer(forKey: oldKey)
+        UserDefaults.standard.removeObject(forKey: oldKey)
         return page > 0 ? page : nil
     }
 

@@ -22,6 +22,7 @@ struct BaynSettingsView: View {
 	}
 
 	private var fontStyle: QuranFontStyle { viewModel.state.fontStyle }
+	private var cardStyle: SettingsCardStyle { SettingsCardStyle(isDark: isDark, fontStyle: fontStyle) }
 	private var isDark: Bool { colorScheme == .dark }
 
 	private var cardTitleFontSize: CGFloat {
@@ -59,12 +60,10 @@ struct BaynSettingsView: View {
 						.padding(.bottom, 6)
 
 					fontSizeCard
-					segmentedCard(
-						title: "الخط",
-						options: QuranFontStyle.allCases,
-						selection: fontStyleBinding,
-						label: \.title
-					)
+					// الخط: إعداد واحد (العثماني = المصحف عثماني والتطبيق ثمانية، أو أي خط ثاني للتطبيق كله)
+					QuranFontCard(style: cardStyle) { style in
+						if viewModel.state.fontStyle != style { fontStyleBinding.wrappedValue = style }
+					}
 					sliderCard(
 						title: "تباعد الأسطر",
 						value: $viewModel.state.lineSpacing,
@@ -79,6 +78,19 @@ struct BaynSettingsView: View {
 						step: 1,
 						valueText: String(format: "%.0f", viewModel.state.wordSpacing)
 					)
+
+					// المظهر، وألوان كل وضع لحاله، والحروف الصعبة
+					AppearanceCard(style: cardStyle)
+					ReadingColorsCard(style: cardStyle)
+					LetterColorsCard(style: cardStyle)
+
+					// صفحات ثانية
+					SettingsLinkRow(style: cardStyle, title: "إحصائياتي", icon: "chart.bar.fill") {
+						StatsView(fontStyle: fontStyle)
+					}
+					SettingsLinkRow(style: cardStyle, title: "عن بيّن", icon: "info.circle") {
+						AboutView(fontStyle: fontStyle)
+					}
 				}
 				.padding(.horizontal, 20)
 				.padding(.bottom, 32)

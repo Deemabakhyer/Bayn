@@ -29,7 +29,25 @@ final class AudioPlayerViewModel {
     private(set) var reciter: Reciter
     var isReciterPickerPresented = false
 
+    // مشغل مثل شاشة "قيد التشغيل" في الآيفون
+    /// الوقت داخل الآية الحالية والمدة كاملة (بالثواني)
+    private(set) var currentTime: Double = 0
+    private(set) var duration: Double = 0
+    /// سرعة القراءة
+    private(set) var rate: Float = 1
+    static let rates: [Float] = [0.75, 1, 1.25, 1.5]
+    /// تكرار الآية الحالية (للحفظ)
+    private(set) var isRepeating = false
+
     var isActive: Bool { state != .idle }
+
+    /// السطر تحت اسم القارئ في المشغل: "الكهف: ٣٥"
+    var nowPlayingSubtitle: String {
+        if let errorMessage { return errorMessage }
+        if state == .loading { return "جاري التحميل…" }
+        guard let id = currentAyahID, let p = Self.split(id) else { return "البسملة" }
+        return "\(surahName(p.sura)): \(p.ayah.arabicDigits)"
+    }
 
     /// السطر الصغير تحت اسم القارئ
     var statusText: String {
@@ -65,6 +83,7 @@ final class AudioPlayerViewModel {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
     @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    @ObservationIgnored private var endObserver: NSObjectProtocol?
 
     private let reciterKey = "reciterID"
 
@@ -89,6 +108,17 @@ final class AudioPlayerViewModel {
                 self.player.pause()
                 self.state = .paused
                 self.updateNowPlaying()
+            }
+        }
+        // التكرار: لما تخلص الآية نرجعها من أولها
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, self.isRepeating,
+                      let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
+                self.player.seek(to: .zero)
+                self.player.play()
             }
         }
         setupRemoteCommands()
@@ -142,6 +172,54 @@ final class AudioPlayerViewModel {
         updateNowPlaying()
     }
 
+    // MARK: - أزرار المشغل
+
+    /// السرعة التالية: ٠٫٧٥ ← ١ ← ١٫٢٥ ← ١٫٥ ← ٠٫٧٥
+    func cycleRate() {
+        let i = Self.rates.firstIndex(of: rate) ?? 1
+        rate = Self.rates[(i + 1) % Self.rates.count]
+        player.defaultRate = rate
+        if state == .playing { player.rate = rate }
+        updateNowPlaying()
+    }
+
+    func toggleRepeat() {
+        isRepeating.toggle()
+        // وقت التكرار ما ينتقل للآية اللي بعدها
+        player.actionAtItemEnd = isRepeating ? .pause : .advance
+    }
+
+    /// السحب على خط التقدم (من ٠ إلى ١ داخل الآية)
+    func seek(to fraction: Double) {
+        guard duration > 0 else { return }
+        let target = min(max(fraction, 0), 1) * duration
+        currentTime = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+    }
+
+    /// الآية اللي قبل (ولو مشى من الآية أكثر من ثانيتين يرجع لأولها)
+    func previousAyah() {
+        if currentTime > 2 { seek(to: 0); return }
+        guard let id = currentAyahID, let p = Self.split(id) else { return }
+        if p.ayah > 1 {
+            play(sura: p.sura, ayah: p.ayah - 1)
+        } else if p.sura > 1 {
+            play(sura: p.sura - 1, ayah: max(ayahCount(p.sura - 1), 1))
+        }
+    }
+
+    func nextAyah() {
+        guard let id = currentAyahID, let p = Self.split(id) else {
+            player.advanceToNextItem()      // من البسملة لأول آية
+            return
+        }
+        if p.ayah < ayahCount(p.sura) {
+            play(sura: p.sura, ayah: p.ayah + 1)
+        } else if p.sura < 114 {
+            play(sura: p.sura + 1, ayah: 1)
+        }
+    }
+
     /// يوقف نهائياً ويختفي الشريط
     func stop() {
         loadTask?.cancel()
@@ -155,6 +233,8 @@ final class AudioPlayerViewModel {
         currentAyahID = nil
         currentWords = nil
         progress = 0
+        currentTime = 0
+        duration = 0
         errorMessage = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
@@ -230,6 +310,11 @@ final class AudioPlayerViewModel {
     // MARK: - الكلمة الحالية
 
     private func tick(_ time: CMTime) {
+        if state != .idle {
+            let d = player.currentItem?.duration.seconds ?? 0
+            duration = d.isFinite ? d : 0
+            currentTime = time.seconds.isFinite ? min(time.seconds, duration > 0 ? duration : time.seconds) : 0
+        }
         guard state != .idle, state != .loading, let track = currentTrack, let ayah = track.ayah else {
             if currentTrack?.ayah == nil { currentWords = nil }
             return
@@ -357,7 +442,7 @@ final class AudioPlayerViewModel {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyArtist: "\(reciter.name) · \(reciter.style)",
-            MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? Double(rate) : 0.0
         ]
     }
 }

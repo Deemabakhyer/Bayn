@@ -3,6 +3,7 @@
         //
 
         import SwiftUI
+        import UIKit
         import Observation
 
         @Observable
@@ -50,9 +51,30 @@
             // قيم مخزنة (مو computed) عشان الشاشة تتحدث لما تتغير
             private(set) var showTashkeel = UserDefaults.standard.object(forKey: "bayn.showTashkeel") as? Bool ?? true
             private(set) var fontStyle = QuranFontStyle(rawValue: UserDefaults.standard.string(forKey: "bayn.fontStyle") ?? "") ?? .uthmani
+            /// الخط اللي اختاره المستخدم مع «مقروء» ("" = مقروء نفسه)
+            private(set) var customFontName = UserDefaults.standard.string(forKey: QuranFonts.key) ?? ""
             private(set) var userFontSize = UserDefaults.standard.object(forKey: "bayn.fontSize") as? Int ?? BaynSettingsState.defaultFontSize
             private(set) var lineSpacing = CGFloat(UserDefaults.standard.double(forKey: "bayn.lineSpacing"))
             private(set) var wordSpacing = CGFloat(UserDefaults.standard.double(forKey: "bayn.wordSpacing"))
+
+            // MARK: - الألوان (لكل وضع لحاله) والحروف الصعبة
+            private(set) var lightPageHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.page(dark: false)) ?? ""
+            private(set) var darkPageHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.page(dark: true)) ?? ""
+            private(set) var lightTextHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.text(dark: false)) ?? ""
+            private(set) var darkTextHex = UserDefaults.standard.string(forKey: ReadingColors.Keys.text(dark: true)) ?? ""
+            private(set) var letterColorsJSON = UserDefaults.standard.string(forKey: ReadingColors.Keys.letterColors) ?? ""
+
+            func pageColor(dark: Bool) -> Color { ReadingColors.pageColor(hex: dark ? darkPageHex : lightPageHex) }
+            func textColor(dark: Bool) -> Color { ReadingColors.textColor(hex: dark ? darkTextHex : lightTextHex) }
+            func textUIColor(dark: Bool) -> UIColor? { ReadingColors.uiColor(hex: dark ? darkTextHex : lightTextHex) }
+            /// الحروف الصعبة وألوانها
+            var letterColors: [Character: UIColor] {
+                var result: [Character: UIColor] = [:]
+                for (letter, hex) in ReadingColors.decodeLetters(letterColorsJSON) {
+                    if let char = letter.first, let color = ReadingColors.uiColor(hex: hex) { result[char] = color }
+                }
+                return result
+            }
 
             /// يقرأ الإعدادات من جديد ويحدث اللي تغير بس
             func reloadSettings() {
@@ -64,9 +86,19 @@
                 if lines != lineSpacing { lineSpacing = lines }
                 if words != wordSpacing { wordSpacing = words }
 
+                // الألوان ما تحتاج إعادة ترتيب الصفحات
+                let string = { (key: String) in defaults.string(forKey: key) ?? "" }
+                if string(ReadingColors.Keys.page(dark: false)) != lightPageHex { lightPageHex = string(ReadingColors.Keys.page(dark: false)) }
+                if string(ReadingColors.Keys.page(dark: true)) != darkPageHex { darkPageHex = string(ReadingColors.Keys.page(dark: true)) }
+                if string(ReadingColors.Keys.text(dark: false)) != lightTextHex { lightTextHex = string(ReadingColors.Keys.text(dark: false)) }
+                if string(ReadingColors.Keys.text(dark: true)) != darkTextHex { darkTextHex = string(ReadingColors.Keys.text(dark: true)) }
+                if string(ReadingColors.Keys.letterColors) != letterColorsJSON { letterColorsJSON = string(ReadingColors.Keys.letterColors) }
+
                 let tashkeel = defaults.object(forKey: "bayn.showTashkeel") as? Bool ?? true
                 let style = QuranFontStyle(rawValue: defaults.string(forKey: "bayn.fontStyle") ?? "") ?? .uthmani
-                guard tashkeel != showTashkeel || style != fontStyle else { return }
+                let custom = defaults.string(forKey: QuranFonts.key) ?? ""
+                guard tashkeel != showTashkeel || style != fontStyle || custom != customFontName else { return }
+                customFontName = custom
                 showTashkeel = tashkeel
                 fontStyle = style
                 // الخط أو النص تغير: نعيد حساب الحجم المناسب للشاشة
@@ -79,10 +111,13 @@
             private static let maqrooPostScriptName = "Maqroo-Regular"
 
             var quranFontName: String {
-                fontStyle == .readable ? Self.maqrooPostScriptName : "KFGQPCHAFSUthmanicScript-Regula"
+                guard fontStyle == .readable else { return "KFGQPCHAFSUthmanicScript-Regula" }
+                if !customFontName.isEmpty, UIFont(name: customFontName, size: 12) != nil { return customFontName }
+                return Self.maqrooPostScriptName
             }
 
-            let uiFontName = "thmanyahsans-Regular"
+            /// خط الواجهة: ثمانية، أو الخط اللي اختاره المستخدم
+            var uiFontName: String { FontChoice.shared.resolve("thmanyahsans-Regular") }
             /// حجم الخط: يتحسب مرة وحدة عشان أطول سطر في المصحف يدخل في عرض الشاشة، والـ١٥ سطر تدخل في طولها
             private(set) var fontSize: CGFloat = 20
             /// طول السطر الواحد (طول الشاشة مقسوم على ١٥)
@@ -102,6 +137,11 @@
             
             // MARK: - أسئلة الشاشة
             
+            /// أول صفحة في التطبيق لصفحة المصحف المطبوع (للصفحات المحفوظة من قبل ما تنقسم الصفحات)
+            func pageIndex(forMushafPage number: Int) -> Int? {
+                pages.first { $0.number == number }?.index
+            }
+
             func surah(_ number: Int) -> Surah? {
                 guard number >= 1, number <= surahs.count else { return nil }
                 return surahs[number - 1]
@@ -464,8 +504,8 @@
                     }
                 case .bookmark:
                     toggleBookmark()
-                case .settings:
-                    onOpenSettings()
+                case .index:
+                    break   // يفتحه الشريط الجانبي عن طريق RootView
                 case .search:
                     isSearchPresented = true
                 }
@@ -473,6 +513,8 @@
             
             private func toggleBookmark() {
                 guard let id = selectedAyahID else { return }
+                // بعد الحفظ ما تبقى الآية ملونة، تكفي العلامة على رقمها
+                defer { selectedAyahID = nil }
                 if bookmarkList.contains(id) {
                     bookmarkList.removeAll { $0 == id }
                 } else {
@@ -534,7 +576,7 @@
                             return RecitationViewModel.Part(ayahID: segment.ayahID, firstWord: segment.firstWord,
                                                             words: words, endsAyah: endsAyah)
                         }
-                        if !parts.isEmpty { lines.append(RecitationViewModel.Line(page: page.number, parts: parts)) }
+                        if !parts.isEmpty { lines.append(RecitationViewModel.Line(page: page.index, parts: parts)) }
                     }
                 }
                 recitation.start(lines: lines)
@@ -594,6 +636,43 @@
                 return (Array(matches.prefix(100)), matches.count)
             }
             
+            /// بحث يسامح في الحروف اللي تتلخبط (عسر القراءة): إذا ما لقى نفس الكلمة،
+            /// يدور على الكلمات اللي شكلها أو صوتها قريب (ب ت ث ن ي، ج ح خ، س ص، ذ ز ظ ...)
+            func searchAyahsForgiving(_ query: String, scope: SearchScope) -> (results: [Ayah], total: Int, approximate: Bool) {
+                let exact = searchAyahs(query, scope: scope)
+                guard exact.total == 0 else { return (exact.results, exact.total, false) }
+                let q = Self.looseKey(query).trimmingCharacters(in: .whitespaces)
+                guard q.count >= 2 else { return ([], 0, false) }
+                if looseByID.isEmpty {
+                    for ayah in allAyahs { looseByID[ayah.id] = Self.looseKey(ayah.searchText) }
+                }
+                let surah = scope == .currentSurah ? currentSurahNumber : nil
+                let matches = allAyahs.filter { ayah in
+                    (surah == nil || ayah.sura == surah) && (looseByID[ayah.id] ?? "").contains(q)
+                }
+                return (Array(matches.prefix(100)), matches.count, !matches.isEmpty)
+            }
+
+            /// نص البحث بعد ما نجمع الحروف اللي تتلخبط في حرف واحد (يتحسب مرة وحدة)
+            @ObservationIgnored private var looseByID: [String: String] = [:]
+
+            /// يجمع الحروف المتشابهة بالشكل (النقاط) أو بالصوت في حرف واحد
+            nonisolated static func looseKey(_ text: String) -> String {
+                String(normalize(text).map { char -> Character in
+                    switch char {
+                    case "ب", "ت", "ث", "ن", "ي", "ئ": "ب"
+                    case "ج", "ح", "خ", "ه": "ح"
+                    case "د", "ذ", "ض": "د"
+                    case "ر", "ز", "ظ": "ر"
+                    case "س", "ش", "ص": "س"
+                    case "ط": "ط"
+                    case "ع", "غ", "ء", "ؤ": "ع"
+                    case "ف", "ق", "ك": "ف"
+                    default: char
+                    }
+                })
+            }
+
             /// السور اللي اسمها فيه الكلمة ("البقرة" أو "سورة البقرة")
             func searchSurahs(_ query: String) -> [Surah] {
                 var q = Self.normalize(query).trimmingCharacters(in: .whitespaces)
@@ -725,21 +804,34 @@
                 var builtPages: [Page] = []
                 var map: [String: Int] = [:]
                 for number in linesByPage.keys.sorted() {
-                    let lines = linesByPage[number] ?? []
-                    var ids: [String] = []
-                    for line in lines {
-                        for segment in line.segments where ids.last != segment.ayahID {
-                            ids.append(segment.ayahID)
-                            if map[segment.ayahID] == nil { map[segment.ayahID] = number }
+                    // الصفحة اللي فيها أكثر من سورة تنقسم: كل سورة في صفحة لحالها،
+                    // وبما إن الصفحة صارت أقصر، أسطرها تجي في نص الصفحة
+                    for lines in Self.splitBySurah(linesByPage[number] ?? []) {
+                        let index = builtPages.count + 1
+                        var ids: [String] = []
+                        for line in lines {
+                            for segment in line.segments where ids.last != segment.ayahID {
+                                ids.append(segment.ayahID)
+                                if map[segment.ayahID] == nil { map[segment.ayahID] = index }
+                            }
                         }
+                        let pageAyahs = ids.compactMap { ayahByID[$0] }
+                        let first = pageAyahs.first.flatMap { ayah in surah(ayah.sura).map { $0.startIndex + ayah.number - 1 } } ?? 0
+                        let juz = (juzStarts.lastIndex { $0 <= first } ?? 0) + 1
+                        builtPages.append(Page(index: index, number: number, lines: lines, ayahs: pageAyahs, juz: juz))
                     }
-                    let pageAyahs = ids.compactMap { ayahByID[$0] }
-                    let first = pageAyahs.first.flatMap { ayah in surah(ayah.sura).map { $0.startIndex + ayah.number - 1 } } ?? 0
-                    let juz = (juzStarts.lastIndex { $0 <= first } ?? 0) + 1
-                    builtPages.append(Page(number: number, lines: lines, ayahs: pageAyahs, juz: juz))
                 }
                 pages = builtPages
                 pageOfAyah = map
+                // مكان كلمات كل آية بترتيب الصفحات الجديد (عشان الصفحة تمشي مع القارئ)
+                wordMap = [:]
+                for page in builtPages {
+                    for line in page.lines {
+                        for segment in line.segments where segment.wordCount > 0 && wordMap[segment.ayahID]?.last?.page != page.index {
+                            wordMap[segment.ayahID, default: []].append((page.index, segment.firstWord))
+                        }
+                    }
+                }
                 wordPages = wordMap
                 uthmaniWordsByID = uthmaniWords
 
@@ -753,11 +845,24 @@
                     }
                 }
                 
-                if pages.count != 604 || ayahs.count != 6236 {
+                if Set(pages.map(\.number)).count != 604 || ayahs.count != 6236 {
                     print("⚠️ عدد الصفحات أو الآيات غلط: \(pages.count) / \(ayahs.count)")
                 }
             }
             
+            /// يقسم أسطر الصفحة عند كل اسم سورة (إذا الصفحة فيها أكثر من سورة)
+            private static func splitBySurah(_ lines: [MushafLine]) -> [[MushafLine]] {
+                var groups: [[MushafLine]] = []
+                for line in lines {
+                    if line.kind == .surahTitle || groups.isEmpty {
+                        groups.append([line])
+                    } else {
+                        groups[groups.count - 1].append(line)
+                    }
+                }
+                return groups.filter { !$0.isEmpty }
+            }
+
             /// يقسم السطر لأجزاء آيات: كل علامة ۝ رقم تنهي آية، واللي بعدها الآية اللي بعدها
             private static func segments(in text: String, sura: Int, startAya: Int,
                                          wordsSoFar: inout [String: Int]) -> [MushafLine.Segment] {
