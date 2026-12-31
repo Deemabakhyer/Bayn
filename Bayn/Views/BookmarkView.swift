@@ -45,86 +45,100 @@ struct BookmarksView: View {
 	private var model: BookmarkViewModel { BookmarkViewModel(mushaf: viewModel) }
 	private var fontStyle: QuranFontStyle { model.fontStyle }
 
-	private var theme: BookmarkTheme {
-		BookmarkTheme(isDark: colorScheme == .dark)
-	}
-	
-	var body: some View {
-		ScrollView {
-			VStack(spacing: 15) {
-				title
-				
-				if model.bookmarks.isEmpty {
-					emptyState
-				} else {
-					list
-				}
-			}
-			.padding(.horizontal, 22)
-			.padding(.top, 16)
-			.padding(.bottom, 90)   // مساحة للشريط السفلي
-		}
-		.background(theme.background)
-		.environment(\.layoutDirection, .rightToLeft)
-		.onAppear { model.refresh() }
-	}
-	
-	// MARK: - Title
-	private var title: some View {
-		Text("المرجعيات")
-			.offset(x: -10, y: -19)
-			.font(.bayn(35, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
-			.foregroundStyle(theme.text)
-			.background { ornament }
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.accessibilityAddTraits(.isHeader)
-	}
-	
-	private var ornament: some View {
-		Image("SurahOrnament")
-			.renderingMode(.template)
-			.resizable()
-			.scaledToFit()
-			.foregroundStyle(theme.accent)
-			.frame(width: 139, height: 80)
-			.opacity(0.15)
-			.offset(x: -15, y: -18)
-			.accessibilityHidden(true)
-	}
-	
-	// MARK: - List
-	private var list: some View {
-		ForEach(model.bookmarks) { bookmark in
-			Button {
-				model.open(bookmark)
-				onOpen()
-			} label: {
-				BookmarkCard(bookmark: bookmark, theme: theme, fontStyle: fontStyle)
-			}
-			.buttonStyle(.plain)
-		}
-	}
-	
-	// MARK: - Empty state
-	/// تظهر لما ما يكون فيه أي مرجعية محفوظة، وتشرح طريقة الحفظ
-	private var emptyState: some View {
-		VStack(spacing: 12) {
-			Image(systemName: "bookmark")
-				.font(.system(size: 40))
-				.foregroundStyle(theme.accent)
-				.accessibilityHidden(true)
-			
-			Text("لا توجد مرجعيات محفوظة")
-				.font(.bayn(20, relativeTo: .title3, fontStyle: fontStyle))
-				.foregroundStyle(theme.text)
-			
-			Text("لحفظ آية، اضغط عليها مطولًا ثم اختر أيقونة العلامة")
-				.font(.bayn(14, relativeTo: .subheadline, fontStyle: fontStyle))
-				.foregroundStyle(theme.text.opacity(0.6))
-				.multilineTextAlignment(.center)
-		}
-		.padding(.top, 120)
-	}
+    private var theme: BookmarkTheme {
+        BookmarkTheme(isDark: colorScheme == .dark)
+    }
+    
+    /// العلامات المحفوظة، الأحدث أول
+    private var bookmarks: [Bookmark] {
+        var result: [Bookmark] = []
+        for id in viewModel.bookmarkList {
+            guard let ayah = viewModel.ayah(id) else { continue }
+            result.append(Bookmark(id: id,
+                                   surah: viewModel.surah(ayah.sura)?.name ?? "",
+                                   ayahNumber: ayah.number,
+                                   text: ayah.simpleText,
+                                   isLatest: result.isEmpty))
+        }
+        return result
+    }
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16,) {
+                title
+                    .padding(.bottom, 20) 
+                if bookmarks.isEmpty {
+                    emptyState
+                } else {
+                    list
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 16)
+            .padding(.bottom, 90)   // مساحة للشريط السفلي
+        }
+        .background(theme.background)
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+    
+    // MARK: - Title
+    private var title: some View {
+        Text("المرجعيات")
+            .offset(x: 21, y: -13)
+            .font(.bayn(30, relativeTo: .largeTitle, fontStyle: fontStyle, bold: true))
+            .foregroundStyle(theme.text)
+            .background { ornament }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+            .environment(\.layoutDirection, .rightToLeft)
+    }
+    
+    private var ornament: some View {
+        Image("SurahOrnament")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(theme.accent)
+            .frame(width: 139, height: 100)
+            .opacity(0.15)
+            .offset(x: 26, y: 3)
+            .accessibilityHidden(true)
+    }
+    
+    // MARK: - List
+    private var list: some View {
+        ForEach(bookmarks) { bookmark in
+            Button {
+                viewModel.openBookmark(bookmark.id)
+                onOpen()
+            } label: {
+                BookmarkCard(bookmark: bookmark, theme: theme, fontStyle: fontStyle)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+    
+    // MARK: - Empty state
+    /// تظهر لما ما يكون فيه أي مرجعية محفوظة، وتشرح طريقة الحفظ
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "bookmark")
+                .font(.system(size: 40))
+                .foregroundStyle(theme.accent)
+                .accessibilityHidden(true)
+            
+            Text("لا توجد مرجعيات محفوظة")
+                .font(.bayn(20, relativeTo: .title3, fontStyle: fontStyle))
+                .foregroundStyle(theme.text)
+            
+            Text("لحفظ آية، اضغط عليها مطولًا ثم اختر أيقونة العلامة")
+                .font(.bayn(14, relativeTo: .subheadline, fontStyle: fontStyle))
+                .foregroundStyle(theme.text.opacity(0.6))
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 120)
+    }
 }
 
 // MARK: - 4. One card
