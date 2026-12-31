@@ -476,54 +476,68 @@ struct LetterColorsCard: View {
     }
 }
 
-/// خط المصحف: يختار أي خط عربي (يشتغل مع النص المقروء)
+/// الخط: إعداد واحد للتطبيق كله.
+/// العثماني = المصحف بالخط العثماني والتطبيق بثمانية، وغيره = المصحف والتطبيق بنفس الخط
 struct QuranFontCard: View {
     let style: SettingsCardStyle
-    /// المستخدم اختار خط غير العثماني
-    var onPick: () -> Void
+    /// يغير نوع الخط (عثماني / مقروء) في الإعدادات
+    var onPick: (QuranFontStyle) -> Void
     @AppStorage(QuranFonts.key) private var selected = ""
     @AppStorage("bayn.fontStyle") private var fontStyleRaw = QuranFontStyle.uthmani.rawValue
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
+    private var isUthmani: Bool { fontStyleRaw != QuranFontStyle.readable.rawValue }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 14) {
-            style.title("نوع الخط")
-            style.caption("يطبق على المصحف لما يكون الخط «مقروء»")
+            style.title("الخط")
             LazyVGrid(columns: columns, spacing: 10) {
+                // العثماني: المصحف عثماني والتطبيق ثمانية
+                fontButton(name: "العثماني", previewFont: "KFGQPCHAFSUthmanicScript-Regula",
+                           caption: "التطبيق بخط ثمانية", isOn: isUthmani) {
+                    selected = ""
+                    onPick(.uthmani)
+                }
                 ForEach(QuranFonts.available) { option in
-                    let isOn = fontStyleRaw == QuranFontStyle.readable.rawValue && selected == option.postScript
-                    Button {
+                    fontButton(name: option.name, previewFont: option.previewName, caption: nil,
+                               isOn: !isUthmani && selected == option.postScript) {
                         selected = option.postScript
-                        onPick()
-                    } label: {
-                        VStack(spacing: 2) {
-                            Text("بسم الله")
-                                .font(.custom(option.previewName, size: 22))
-                            Text(option.name)
-                                .font(AppFont.ui(size: 12, style: style.fontStyle))
-                                .opacity(0.7)
-                        }
-                        .foregroundStyle(style.primaryText)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 70)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(style.trackBackground.opacity(isOn ? 0.95 : 0.35))
-                        )
-                        .overlay {
-                            if isOn {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(style.accent, lineWidth: 2.5)
-                            }
-                        }
+                        onPick(.readable)
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .environment(\.layoutDirection, .rightToLeft)
         }
         .settingsCard(style)
+    }
+
+    private func fontButton(name: String, previewFont: String, caption: String?, isOn: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text("بسم الله")
+                    .font(.custom(previewFont, size: 22))
+                Text(caption.map { "\(name) · \($0)" } ?? name)
+                    .font(AppFont.ui(size: 12, style: style.fontStyle))
+                    .opacity(0.7)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(style.primaryText)
+            .frame(maxWidth: .infinity)
+            .frame(height: 74)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(style.trackBackground.opacity(isOn ? 0.95 : 0.35))
+            )
+            .overlay {
+                if isOn {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(style.accent, lineWidth: 2.5)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -533,7 +547,7 @@ struct QuranFontCard: View {
         VStack(spacing: 18) {
             AppearanceCard(style: style)
             ReadingColorsCard(style: style)
-            QuranFontCard(style: style, onPick: {})
+            QuranFontCard(style: style, onPick: { _ in })
             LetterColorsCard(style: style)
         }
         .padding(20)

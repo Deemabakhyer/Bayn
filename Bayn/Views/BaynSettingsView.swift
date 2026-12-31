@@ -60,12 +60,10 @@ struct BaynSettingsView: View {
 						.padding(.bottom, 6)
 
 					fontSizeCard
-					segmentedCard(
-						title: "الخط",
-						options: QuranFontStyle.allCases,
-						selection: fontStyleBinding,
-						label: \.title
-					)
+					// الخط: إعداد واحد (العثماني = المصحف عثماني والتطبيق ثمانية، أو أي خط ثاني للتطبيق كله)
+					QuranFontCard(style: cardStyle) { style in
+						if viewModel.state.fontStyle != style { fontStyleBinding.wrappedValue = style }
+					}
 					sliderCard(
 						title: "تباعد الأسطر",
 						value: $viewModel.state.lineSpacing,
@@ -84,10 +82,6 @@ struct BaynSettingsView: View {
 					// المظهر، وألوان كل وضع لحاله، والحروف الصعبة
 					AppearanceCard(style: cardStyle)
 					ReadingColorsCard(style: cardStyle)
-					// أي خط عربي (يحول الخط لـ«مقروء» عشان النص يطلع صح بالخطوط العادية)
-					QuranFontCard(style: cardStyle) {
-						if viewModel.state.fontStyle != .readable { fontStyleBinding.wrappedValue = .readable }
-					}
 					LetterColorsCard(style: cardStyle)
 
 					// صفحات ثانية
