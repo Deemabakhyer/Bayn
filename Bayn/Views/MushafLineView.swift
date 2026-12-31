@@ -298,7 +298,7 @@
 				let range = Self.markerRange(of: segment)
 				guard range.length > 0 else { continue }   // رقم الآية مو في هذا السطر
 				let marker = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
-				let height = min(marker.height, marker.width * 1.5) * 0.95
+				let height = min(marker.height, marker.width * 1.5) * 0.72
 				let config = UIImage.SymbolConfiguration(pointSize: height * 0.78, weight: .regular)
 				guard let icon = UIImage(systemName: "bookmark", withConfiguration: config)?
 					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
