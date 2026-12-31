@@ -30,6 +30,7 @@ struct IndexView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 title
+                    .padding(.top, 24)
                 if let reading = viewModel.continueReading, viewModel.searchText.isEmpty {
                     continueCard(reading)
                     .padding(.top, 16)
