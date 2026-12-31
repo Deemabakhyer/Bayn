@@ -199,10 +199,11 @@ final class FontChoice {
         style == QuranFontStyle.readable.rawValue && !name.isEmpty && UIFont(name: name, size: 12) != nil
     }
 
-    /// خطوط التطبيق (ثمانية ومقروء): تتبدل بالخط المختار
+    /// خطوط التطبيق (ثمانية ومقروء): مع العثماني تبقى ثمانية، ومع غيره التطبيق كله بالخط المختار
     func resolve(_ base: String) -> String {
-        guard isActive else { return base }
-        return base.hasPrefix("thmanyah") || base.hasPrefix("Maqroo") ? name : base
+        guard style == QuranFontStyle.readable.rawValue,
+              base.hasPrefix("thmanyah") || base.hasPrefix("Maqroo") else { return base }
+        return isActive ? name : "Maqroo-Regular"
     }
 }
 
