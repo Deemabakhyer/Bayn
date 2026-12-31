@@ -50,6 +50,10 @@
 		let isDark: Bool
 		/// لون النص (في المسطرة بالوضع الداكن يصير غامق على بطاقة فاتحة)
 		let textColorName: String
+		/// لون الخط من الإعدادات (إذا المستخدم غيره)
+		var customTextColor: UIColor? = nil
+		/// الحروف الصعبة: كل حرف بلونه
+		var letterColors: [Character: UIColor] = [:]
 		let hiddenIDs: Set<String>
 		let highlightedIDs: Set<String>
 		/// الآيات المحفوظة في المرجعيات: يطلع فوق رقمها أيقونة علامة
@@ -84,6 +88,8 @@
 			view.fontSize = fontSize
 			view.wordSpacing = wordSpacing
 			view.textColorName = textColorName
+			view.customTextColor = customTextColor
+			view.letterColors = letterColors
 			view.hiddenIDs = hiddenIDs
 			view.highlightedIDs = highlightedIDs
 			view.bookmarkedIDs = bookmarkedIDs
@@ -107,6 +113,8 @@
 		var fontSize: CGFloat = 20
 		var wordSpacing: CGFloat = 0
 		var textColorName = "Font"
+		var customTextColor: UIColor?
+		var letterColors: [Character: UIColor] = [:]
 		var hiddenIDs: Set<String> = []
 		var highlightedIDs: Set<String> = []
 		var bookmarkedIDs: Set<String> = []
@@ -122,16 +130,24 @@
 
 		private var drawnLine: CTLine?
 		private var originX: CGFloat = 0
+		/// المسطرة: ضغطة أطول شوي وبعدها سحب (عشان التطبيق يفرق بين تمرير الصفحة وتحريك المسطرة)
+		private let rulerPress = UILongPressGestureRecognizer()
+		/// أشرطة التمرير اللي وقفناها وهو يسحب المسطرة
+		private var pausedScrollViews: [UIScrollView] = []
 
 		override init(frame: CGRect) {
 			super.init(frame: frame)
 			addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleTap(_:))))
 			let longPress = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
 			longPress.minimumPressDuration = 0.4
+			rulerPress.addTarget(self, action: #selector(handleRulerPress(_:)))
+			rulerPress.minimumPressDuration = 0.25
+			rulerPress.allowableMovement = 12
+			rulerPress.delegate = self
+			addGestureRecognizer(rulerPress)
+			// مع المسطرة: الضغطة الطويلة تحرك المسطرة بدل ما تحدد الآية
+			longPress.require(toFail: rulerPress)
 			addGestureRecognizer(longPress)
-			let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-			pan.delegate = self
-			addGestureRecognizer(pan)
 		}
 
 		required init?(coder: NSCoder) { fatalError() }
@@ -141,7 +157,7 @@
 		override func draw(_ rect: CGRect) {
 			guard let line, let context = UIGraphicsGetCurrentContext() else { return }
 			let traits = traitCollection
-			let textColor = (UIColor(named: textColorName) ?? .label).resolvedColor(with: traits)
+			let textColor = customTextColor ?? (UIColor(named: textColorName) ?? .label).resolvedColor(with: traits)
 			let accent = (UIColor(named: "Accent") ?? .systemPurple).resolvedColor(with: traits)
 			let secondary = (UIColor(named: "Secondary") ?? .systemGray5).resolvedColor(with: traits)
 			let highlight = (UIColor(named: "Highlight") ?? .systemPurple).resolvedColor(with: traits)
@@ -151,6 +167,22 @@
 				MushafLayout.attributed(line.text, fontName: fontName, fontSize: fontSize, color: textColor.cgColor))
 			let ns = line.text as NSString
 			let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+			// الحروف الصعبة: الحرف وحركاته بلونه (قبل العين والمايك، عشان هم يغطون عليه)
+			if !letterColors.isEmpty {
+				var i = 0
+				while i < ns.length {
+					let unit = ns.character(at: i)
+					if let scalar = Unicode.Scalar(unit),
+					   let color = letterColors[ReadingColors.baseLetter(of: Character(scalar))] {
+						var end = i + 1
+						while end < ns.length, Self.isMark(ns.character(at: end)) { end += 1 }
+						text.addAttribute(colorKey, value: color.cgColor, range: NSRange(location: i, length: end - i))
+						i = end
+					} else {
+						i += 1
+					}
+				}
+			}
 			for segment in line.segments {
 				let wrong = wrongWords[segment.ayahID] ?? []
 				let revealed = revealedWords[segment.ayahID] ?? []
@@ -167,7 +199,7 @@
 					}
 				}
 			}
-			// رقم الآية المحفوظة يختفي، وتحل مكانه أيقونة العلامة (تنرسم تحت)
+			// علامة الآية المحفوظة تختفي، ومكانها علامة مفرّغة وسطها رقم الآية (تنرسم تحت)
 			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
 				let range = Self.markerRange(of: segment)
 				if range.length > 0 {
@@ -260,20 +292,40 @@
 			CTLineDraw(ctLine, context)
 			context.restoreGState()
 
-			// علامة المرجعية: أيقونة مكان رقم الآية (علامة النهاية ۝) بدل ما تتلون الآية كلها
+			// علامة المرجعية: علامة مفرّغة مكان رقم الآية، وسطها الرقم.
+			// تنرسم داخل مكان الرقم نفسه، فالأسطر تبقى مرتبة وما تتحرك
 			for segment in line.segments where bookmarkedIDs.contains(segment.ayahID) {
 				let range = Self.markerRange(of: segment)
 				guard range.length > 0 else { continue }   // رقم الآية مو في هذا السطر
 				let marker = segmentRect(for: range, in: ctLine, baseline: baseline, ascent: ascent, descent: descent)
-				let size = max(10, min(marker.width, marker.height) * 0.62)
-				let config = UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)
-				guard let icon = UIImage(systemName: "bookmark.fill", withConfiguration: config)?
+				let height = min(marker.height, marker.width * 1.5) * 0.72
+				let config = UIImage.SymbolConfiguration(pointSize: height * 0.78, weight: .regular)
+				guard let icon = UIImage(systemName: "bookmark", withConfiguration: config)?
 					.withTintColor(accent, renderingMode: .alwaysOriginal) else { continue }
 				let iconRect = CGRect(x: marker.midX - icon.size.width / 2,
 									  y: marker.midY - icon.size.height / 2,
 									  width: icon.size.width, height: icon.size.height)
 				icon.draw(in: iconRect)
+
+				// رقم الآية وسط العلامة (فوق النص شوي لأن تحتها مقصوص)
+				let number = Int(segment.ayahID.split(separator: ":").last ?? "") ?? 0
+				let label = number.arabicDigits as NSString
+				let fontSize = max(7, icon.size.height * (label.length > 2 ? 0.28 : 0.36))
+				let attrs: [NSAttributedString.Key: Any] = [
+					.font: UIFont.systemFont(ofSize: fontSize, weight: .semibold),
+					.foregroundColor: accent
+				]
+				let size = label.size(withAttributes: attrs)
+				label.draw(at: CGPoint(x: iconRect.midX - size.width / 2,
+									   y: iconRect.minY + iconRect.height * 0.42 - size.height / 2),
+						   withAttributes: attrs)
 			}
+		}
+
+		/// الحركات والعلامات اللي تنرسم فوق أو تحت الحرف
+		private static func isMark(_ unit: unichar) -> Bool {
+			(0x064B...0x065F).contains(unit) || unit == 0x0670 || (0x06D6...0x06ED).contains(unit)
+				|| (0x08D3...0x08FF).contains(unit)
 		}
 
 		/// مكان رقم الآية (علامة النهاية) داخل السطر: اللي بعد نص الآية لين آخرها
@@ -306,20 +358,40 @@
 			onTap?(ayahID(at: gesture.location(in: self)))
 		}
 
-		@objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-			guard gesture.state == .began || gesture.state == .changed, slotHeight > 0 else { return }
+		@objc private func handleRulerPress(_ gesture: UILongPressGestureRecognizer) {
+			switch gesture.state {
+			case .began:
+				UIImpactFeedbackGenerator(style: .light).impactOccurred()
+				// نوقف تمرير الصفحة وتقليبها لين يشيل إصبعه
+				pausedScrollViews = []
+				var view = superview
+				while let current = view {
+					if let scroll = current as? UIScrollView, scroll.isScrollEnabled {
+						scroll.isScrollEnabled = false
+						pausedScrollViews.append(scroll)
+					}
+					view = current.superview
+				}
+				moveRuler(with: gesture)
+			case .changed:
+				moveRuler(with: gesture)
+			default:
+				pausedScrollViews.forEach { $0.isScrollEnabled = true }
+				pausedScrollViews = []
+			}
+		}
+
+		private func moveRuler(with gesture: UIGestureRecognizer) {
+			guard slotHeight > 0 else { return }
 			let overdraw = (bounds.height - slotHeight) / 2
 			let y = gesture.location(in: self).y - overdraw
 			onRulerDrag?(Int(floor(y / slotHeight)))
 		}
 
-		/// سحب المسطرة يبدأ بس إذا المسطرة شغالة والسحب لفوق أو تحت (عشان تقليب الصفحات يبقى شغال)
+		/// سحب المسطرة يبدأ بس إذا المسطرة شغالة
 		override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-			// نتحكم بسحب المسطرة حقنا بس. أي سحب ثاني (مثل تقليب الصفحات) نخليه يشتغل عادي
-			guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === self else { return true }
-			guard rulerDragEnabled else { return false }
-			let velocity = pan.velocity(in: self)
-			return abs(velocity.y) > abs(velocity.x)
+			guard gestureRecognizer === rulerPress else { return true }
+			return rulerDragEnabled
 		}
 
 		@objc private func handleLongPress(_ gesture: UILongPressGestureRecognizer) {

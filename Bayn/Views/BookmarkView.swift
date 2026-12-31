@@ -1,51 +1,49 @@
 import SwiftUI
 
-// MARK: - 1. Model
-struct Bookmark: Identifiable {
-    let id: String      // "سورة:آية"
-    let surah: String
-    let ayahNumber: Int
-    let text: String
-    let isLatest: Bool
-}
-
 // MARK: - 2. Shared style
 struct BookmarkTheme {
-    let isDark: Bool
-    
-    // Page
-    var background: Color { isDark ? .Moss : .Parchment }
-    var text: Color { isDark ? .Parchment : .Moss }
-    var accent: Color { isDark ? .Lilac : .Mauve }
-    
-    // Card: كل المرجعيات بنفس اللون (نفس ألوان كروت الفهرس والإعدادات)
-    var card: Color { isDark ? .Fern : .Sage.opacity(0.55) }
-    var label: Color { isDark ? .Parchment.opacity(0.75) : .Moss.opacity(0.55) }
+	let isDark: Bool
+	
+	// Page
+	var background: Color { isDark ? .Moss : .Parchment }
+	var text: Color { isDark ? .Parchment : .Moss }
+	var accent: Color { isDark ? .Lilac : .Mauve }
+	
+	// Card: كل المرجعيات بنفس اللون (نفس ألوان كروت الفهرس والإعدادات)
+	var card: Color { isDark ? .Fern : .Sage.opacity(0.55) }
+	var label: Color { isDark ? .Parchment.opacity(0.75) : .Moss.opacity(0.55) }
 }
 
 extension Font {
-    static func maqroo(_ size: CGFloat, relativeTo style: TextStyle) -> Font {
-        .custom("Maqroo-Regular", size: size, relativeTo: style)
-    }
+	static func maqroo(_ size: CGFloat, relativeTo style: TextStyle) -> Font {
+		.custom(FontChoice.shared.resolve("Maqroo-Regular"), size: size, relativeTo: style)
+	}
 
-    /// خط الواجهة حسب الإعدادات: مقروء إذا اختاره المستخدم، وإلا ثمانية
-    static func bayn(_ size: CGFloat, relativeTo style: TextStyle, fontStyle: QuranFontStyle,
-                     bold: Bool = false) -> Font {
-        switch fontStyle {
-        case .readable: .custom("Maqroo-Regular", size: size, relativeTo: style)
-        case .uthmani:  .custom(bold ? "thmanyahsans-Bold" : "thmanyahsans-Regular", size: size, relativeTo: style)
-        }
-    }
+	/// خط الواجهة حسب الإعدادات: مقروء إذا اختاره المستخدم، وإلا ثمانية
+	static func bayn(_ size: CGFloat, relativeTo style: TextStyle, fontStyle: QuranFontStyle,
+					 bold: Bool = false) -> Font {
+		switch fontStyle {
+		case .readable: .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: size, relativeTo: style)
+		case .uthmani:  .custom(FontChoice.shared.resolve(bold ? "thmanyahsans-Bold" : "thmanyahsans-Regular"), size: size, relativeTo: style)
+		}
+	}
+
+	/// خط نص الآية حسب الإعدادات: العثماني أو مقروء
+	static func baynQuran(_ size: CGFloat, relativeTo style: TextStyle, fontStyle: QuranFontStyle) -> Font {
+		switch fontStyle {
+		case .readable: .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: size, relativeTo: style)
+		case .uthmani:  .custom("KFGQPCHAFSUthmanicScript-Regula", size: size, relativeTo: style)
+		}
+	}
 }
 
 // MARK: - 3. The page
 struct BookmarksView: View {
-    var viewModel: MushafViewModel
-    var onOpen: () -> Void = {}
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("bayn.fontStyle") private var fontStyleRaw: String = QuranFontStyle.uthmani.rawValue
-
-    private var fontStyle: QuranFontStyle { QuranFontStyle(rawValue: fontStyleRaw) ?? .uthmani }
+	var viewModel: MushafViewModel
+	var onOpen: () -> Void = {}
+	@Environment(\.colorScheme) private var colorScheme
+	private var model: BookmarkViewModel { BookmarkViewModel(mushaf: viewModel) }
+	private var fontStyle: QuranFontStyle { model.fontStyle }
 
     private var theme: BookmarkTheme {
         BookmarkTheme(isDark: colorScheme == .dark)
@@ -145,47 +143,47 @@ struct BookmarksView: View {
 
 // MARK: - 4. One card
 struct BookmarkCard: View {
-    let bookmark: Bookmark
-    let theme: BookmarkTheme
-    var fontStyle: QuranFontStyle = .uthmani
+	let bookmark: Bookmark
+	let theme: BookmarkTheme
+	var fontStyle: QuranFontStyle = .uthmani
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
+	var body: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			header
 
-            Text(bookmark.text)
-                .font(.bayn(20, relativeTo: .body, fontStyle: fontStyle))
-                .foregroundStyle(theme.text)
-                .lineSpacing(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(20)
-        .background(theme.card, in: RoundedRectangle(cornerRadius: 28))
-        .accessibilityElement(children: .combine)
-    }
+			Text(bookmark.text)
+				.font(.baynQuran(22, relativeTo: .body, fontStyle: fontStyle))
+				.foregroundStyle(theme.text)
+				.lineSpacing(8)
+				.frame(maxWidth: .infinity, alignment: .leading)
+		}
+		.padding(20)
+		.background(theme.card, in: RoundedRectangle(cornerRadius: 28))
+		.accessibilityElement(children: .combine)
+	}
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "bookmark.fill")
-                .foregroundStyle(theme.accent)
-                .accessibilityHidden(true)
+	private var header: some View {
+		HStack(spacing: 8) {
+			Image(systemName: "bookmark.fill")
+				.foregroundStyle(theme.accent)
+				.accessibilityHidden(true)
 
-            Text("\(bookmark.surah) · الآية \(bookmark.ayahNumber.arabicDigits)")
-                .font(.bayn(13, relativeTo: .caption, fontStyle: fontStyle))
-                .foregroundStyle(theme.label)
+			Text("\(bookmark.surah) · الآية \(bookmark.ayahNumber.arabicDigits)")
+				.font(.bayn(13, relativeTo: .caption, fontStyle: fontStyle))
+				.foregroundStyle(theme.label)
 
-            Spacer()
-        }
-    }
+			Spacer()
+		}
+	}
 }
 
 // MARK: - 5. Previews
 #Preview("Light") {
-    BookmarksView(viewModel: MushafViewModel())
-        .preferredColorScheme(.light)
+	BookmarksView(viewModel: MushafViewModel())
+		.preferredColorScheme(.light)
 }
 
 #Preview("Dark") {
-    BookmarksView(viewModel: MushafViewModel())
-        .preferredColorScheme(.dark)
+	BookmarksView(viewModel: MushafViewModel())
+		.preferredColorScheme(.dark)
 }
