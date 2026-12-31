@@ -1,181 +1,206 @@
-//
-//  TabBar.swift
-//  Bayn
-//
-//  Created by deema bakhyer on 20/12/2026.
-//
+	//
+	//  TabBar.swift
+	//  Bayn
+	//
+	//  Created by deema bakhyer on 20/12/2026.
+	//
 
-import SwiftUI
+	import SwiftUI
 
-enum AppTab: String, CaseIterable, Hashable {
+	enum AppTab: String, CaseIterable, Hashable {
 
-    case index = "الفهرس"
-    case quran = "المصحف"
-    case bookmarks = "المرجعيات"
+		case index = "الفهرس"
+		case quran = "المصحف"
+		case bookmarks = "المرجعيات"
 
-    var icon: String {
-        switch self {
-        case .index:
-            "list.bullet"
+		/// التبويبات اللي تطلع في الشريط اللي تحت
+		static let tabBarCases: [AppTab] = [.quran, .bookmarks]
 
-        case .quran:
-            "book"
+		var icon: String {
+			switch self {
+			case .index:
+				"list.bullet"
 
-        case .bookmarks:
-            "bookmark"
-        }
-    }
-}
+			case .quran:
+				"book"
 
-/// أي شاشة داخل RootView تقدر تفتح الإعدادات من خلاله
-@Observable
-final class SettingsRouter {
-    var isShowingSettings = false
-}
+			case .bookmarks:
+				"bookmark"
+			}
+		}
+	}
 
-struct RootView: View {
+	/// أي شاشة داخل RootView تقدر تفتح الإعدادات أو الفهرس من خلاله
+	@Observable
+	final class SettingsRouter {
+		var isShowingSettings = false
+		/// الفهرس: يفتح من الشريط الجانبي
+		var isShowingIndex = false
+	}
 
-    @State private var selection: AppTab = .quran
-    @State private var mushaf = MushafViewModel()
-    @State private var router = SettingsRouter()
+	struct RootView: View {
 
-    /// الشريط يختفي مع الضغط على صفحة المصحف بس
-    private var showsBar: Bool {
-        selection != .quran || mushaf.barsVisible
-    }
+		@State private var selection: AppTab = .quran
+		@State private var mushaf = MushafViewModel()
+		@State private var router = SettingsRouter()
 
-    var body: some View {
-        @Bindable var audio = mushaf.audio
+		/// الشريط يختفي مع الضغط على صفحة المصحف بس
+		private var showsBar: Bool {
+			selection != .quran || mushaf.barsVisible
+		}
 
-        ZStack {
+		var body: some View {
+			@Bindable var audio = mushaf.audio
 
-            ZStack(alignment: .bottom) {
+			ZStack {
 
-                Group {
-                    switch selection {
-                    case .index:
-                        IndexView(mushaf: mushaf) {
-                            selection = .quran   // بدون أنيميشن: يفتح السورة على طول
-                        }
-                        .environment(\.layoutDirection, .rightToLeft)
-                    case .quran:
-                        MushafView(viewModel: mushaf)
-                        case .bookmarks:
-                            BookmarksView(viewModel: mushaf, onOpen: { selection = .quran })
-                    }
-                }
+				ZStack(alignment: .bottom) {
 
-                VStack(spacing: 10) {
-                    // شريط القارئ: يبقى ظاهر حتى لو اختفت البارات
-                    if audio.isActive {
-                        PlayerBar(audio: audio)
-                            .padding(.horizontal, 16)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
+					Group {
+						switch selection {
+						case .index:
+							IndexView(mushaf: mushaf) {
+								selection = .quran   // بدون أنيميشن: يفتح السورة على طول
+							}
+							.environment(\.layoutDirection, .rightToLeft)
+						case .quran:
+							MushafView(viewModel: mushaf)
+							case .bookmarks:
+								BookmarksView(viewModel: mushaf, onOpen: { selection = .quran })
+						}
+					}
 
-                    if showsBar {
-                        TabBar(selection: $selection)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .padding(.bottom, 8)
-            }
-            .animation(.smooth, value: showsBar)
-            .animation(.smooth, value: audio.isActive)
-            .environment(\.layoutDirection, .rightToLeft)
-            .sheet(isPresented: $audio.isReciterPickerPresented) {
-                ReciterPicker(audio: audio)
-                    .presentationDetents([.medium, .large])
-                    .presentationBackground(Color("Primary"))
-                    .environment(\.layoutDirection, .rightToLeft)
-            }
+					VStack(spacing: 10) {
+						// شريط القارئ: يختفي مع باقي الأشرطة لما تلمس الصفحة (والتلاوة تكمل)، عشان ما يغطي على القراءة
+						if audio.isActive && showsBar {
+							PlayerBar(audio: audio)
+								.padding(.horizontal, 16)
+								.transition(.move(edge: .bottom).combined(with: .opacity))
+						}
 
-            if router.isShowingSettings {
-                settingsScreen
-                    .environment(\.layoutDirection, .rightToLeft)
-                    // trailing هنا = اليمين لأن الحاوية leftToRight
-                    .transition(.move(edge: .trailing))
-                    .zIndex(1)
-            }
-        }
-        .animation(.smooth, value: router.isShowingSettings)
-        // يرجع لآخر صفحة قرأتها، ويحفظ الصفحة كل ما تتغير (لكرت "أكمل من حيث توقفت")
-        .task {
-            if let page = ReadingProgress.savedPage {
-                mushaf.currentPage = page
-                mushaf.scrollTarget = page
-            }
-        }
-        .onChange(of: mushaf.currentPage) { _, page in
-            ReadingProgress.save(page: page)
-        }
-        // المصحف ينبني من جديد لما نرجع له، فنطلب منه يفتح على الصفحة الحالية
-        .onChange(of: selection) { _, tab in
-            if tab == .quran, mushaf.scrollTarget == nil {
-                mushaf.scrollTarget = mushaf.currentPage
-            }
-        }
-        .environment(router)
-        .environment(\.layoutDirection, .leftToRight)
-    }
+						if showsBar {
+							TabBar(selection: $selection)
+								.transition(.move(edge: .bottom).combined(with: .opacity))
+						}
+					}
+					.padding(.bottom, 8)
+				}
+				.animation(.smooth, value: showsBar)
+				.animation(.smooth, value: audio.isActive)
+				.environment(\.layoutDirection, .rightToLeft)
+				// الفهرس: من زر الشريط الجانبي، ويقفل لما تختار سورة
+				.sheet(isPresented: $router.isShowingIndex) {
+					IndexView(mushaf: mushaf) {
+						router.isShowingIndex = false
+						selection = .quran
+					}
+					.presentationDetents([.large])
+					.presentationBackground(Color("Primary"))
+					.environment(\.layoutDirection, .rightToLeft)
+				}
+				.sheet(isPresented: $audio.isReciterPickerPresented) {
+					ReciterPicker(audio: audio)
+						.presentationDetents([.medium, .large])
+						.presentationBackground(Color("Primary"))
+						.environment(\.layoutDirection, .rightToLeft)
+				}
 
-    private var settingsScreen: some View {
+				if router.isShowingSettings {
+					settingsScreen
+						.environment(\.layoutDirection, .rightToLeft)
+						// trailing هنا = اليمين لأن الحاوية leftToRight
+						.transition(.move(edge: .trailing))
+						.zIndex(1)
+				}
+			}
+			.animation(.smooth, value: router.isShowingSettings)
+			// يرجع لآخر صفحة قرأتها، ويحفظ الصفحة كل ما تتغير (لكرت "أكمل من حيث توقفت")
+			.task {
+				if let page = ReadingProgress.savedPage
+					?? ReadingProgress.takeOldMushafPage().flatMap({ mushaf.pageIndex(forMushafPage: $0) }) {
+					mushaf.currentPage = page
+					mushaf.scrollTarget = page
+				}
+			}
+			.onChange(of: mushaf.currentPage) { _, page in
+				ReadingProgress.save(page: page)
+			}
+			// المصحف ينبني من جديد لما نرجع له، فنطلب منه يفتح على الصفحة الحالية
+			.onChange(of: selection) { _, tab in
+				if tab == .quran, mushaf.scrollTarget == nil {
+					mushaf.scrollTarget = mushaf.currentPage
+				}
+			}
+			.environment(router)
+			.environment(\.layoutDirection, .leftToRight)
+		}
 
-        NavigationStack {
-			BaynSettingsView(
-                initialState: BaynSettingsState(
-                    fontSize: 25,
-                    fontStyle: .uthmani,
-                ),
-                onBack: { router.isShowingSettings = false }
-            )
-            .toolbar(.hidden, for: .navigationBar)
-        }
-        .background(Color(.systemBackground))
-    }
-}
+		private var settingsScreen: some View {
 
-/// الشريط اللي تحت: المختار ينصبغ بلون التطبيق مثل التصميم
-struct TabBar: View {
+			NavigationStack {
+				BaynSettingsView(
+					initialState: BaynSettingsState(
+						fontSize: 25,
+						fontStyle: .uthmani,
+					),
+					onBack: { router.isShowingSettings = false }
+				)
+				.toolbar(.hidden, for: .navigationBar)
+			}
+			.background(Color(.systemBackground))
+		}
+	}
 
-    @Binding var selection: AppTab
+	/// الشريط اللي تحت: المختار ينصبغ بلون التطبيق مثل التصميم
+	struct TabBar: View {
 
-    var body: some View {
+		@Binding var selection: AppTab
+		@AppStorage("bayn.fontStyle") private var fontStyleRaw: String = QuranFontStyle.uthmani.rawValue
 
-        HStack(spacing: 4) {
+		/// مقروء إذا اختاره المستخدم، وإلا ثمانية (مقروء أكبر شوي لأنه يطلع أصغر)
+		private var labelFont: Font {
+			fontStyleRaw == QuranFontStyle.readable.rawValue
+				? .custom(FontChoice.shared.resolve("Maqroo-Regular"), size: 13)
+				: .custom(FontChoice.shared.resolve("thmanyahsans-Regular"), size: 11)
+		}
 
-            ForEach(AppTab.allCases, id: \.self) { tab in
+		var body: some View {
 
-                let isOn = selection == tab
+			HStack(spacing: 4) {
 
-                Button {
-                    withAnimation(.smooth) {
-                        selection = tab
-                    }
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 20))
-                        Text(tab.rawValue)
-                            .font(.custom("thmanyahsans-Regular", size: 11))
-                    }
-                    .foregroundStyle(isOn ? Color.Parchment : Color("Font"))
-                    .frame(width: 84, height: 56)
-                    .background {
-                        if isOn {
-                            Capsule().fill(Color.Mauve)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(6)
-        .glassEffect(.regular.tint(Color("Primary").opacity(0.55)), in: .capsule)
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
-    }
-}
+				// الفهرس انتقل للشريط الجانبي
+				ForEach(AppTab.tabBarCases, id: \.self) { tab in
 
-#Preview {
-    RootView()
-}
+					let isOn = selection == tab
+
+					Button {
+						withAnimation(.smooth) {
+							selection = tab
+						}
+					} label: {
+						VStack(spacing: 2) {
+							Image(systemName: tab.icon)
+								.font(.system(size: 20))
+							Text(tab.rawValue)
+								.font(labelFont)
+						}
+						.foregroundStyle(isOn ? Color.Parchment : Color("Font"))
+						.frame(width: 84, height: 56)
+						.background {
+							if isOn {
+								Capsule().fill(Color.Mauve)
+							}
+						}
+					}
+					.buttonStyle(.plain)
+				}
+			}
+			.padding(6)
+			.glassEffect(.regular.tint(Color("Primary").opacity(0.55)), in: .capsule)
+			.shadow(color: .black.opacity(0.08), radius: 16, y: 6)
+		}
+	}
+
+	#Preview {
+		RootView()
+	}

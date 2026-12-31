@@ -8,16 +8,20 @@
 import Foundation
 enum ReadingTool: String, CaseIterable, Hashable {
 
+    /// الفهرس صار في الشريط الجانبي (والإعدادات انتقلت لشريط التنقل فوق)
+    case index
     case ruler
     case listen
     case record
     case focus
     case bookmark
-    case settings
     case search
 
     var icon: String {
         switch self {
+        case .index:
+            "list.bullet"
+
         case .ruler:
             "ruler"
 
@@ -32,9 +36,6 @@ enum ReadingTool: String, CaseIterable, Hashable {
 
         case .bookmark:
             "bookmark"
-
-        case .settings:
-            "slider.horizontal.3"
 
         case .search:
             "magnifyingglass"

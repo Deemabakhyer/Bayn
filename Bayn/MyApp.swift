@@ -12,6 +12,8 @@ struct AppEntryView: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var showSplash = true
+    /// المظهر من الإعدادات: تلقائي / فاتح / داكن
+    @AppStorage(ReadingColors.Keys.appearance) private var appearance = ReadingColors.Appearance.system.rawValue
 
     var body: some View {
         ZStack {
@@ -22,6 +24,7 @@ struct AppEntryView: View {
                     .zIndex(1)
             }
         }
+        .preferredColorScheme(ReadingColors.Appearance(rawValue: appearance)?.colorScheme)
         .task(id: scenePhase) { await finishSplash() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { showSplash = true }

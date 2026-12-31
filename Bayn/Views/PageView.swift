@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
+	/// صفحة وحدة من المصحف: ١٥ سطر مثل المطبوع، أو نص ملفوف يتمرر إذا المستخدم غير الحجم أو التباعد
 	struct PageView: View {
 
     let page: Page
@@ -91,20 +91,42 @@ import SwiftUI
 							.contentShape(Rectangle())
 							.onTapGesture { viewModel.tapPage() }
 					}
-					// الصفحة تمشي مع القارئ
+					// أول ما يبدأ المستخدم يمرر الصفحة، الأشرطة تختفي (قبل كان صعب يسكرها والصفحة تتمرر)
+					.onScrollPhaseChange { _, phase in
+						if phase == .interacting, viewModel.barsVisible, viewModel.selectedAyahID == nil {
+							viewModel.barsVisible = false
+						}
+					}
+					// الصفحة (والمسطرة) تمشي مع القارئ
 					.onChange(of: viewModel.audio.currentWords) {
 						guard let index = spokenLine(in: lines) else { return }
+						followRuler(to: index)
 						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
 					}
 					// ونفس الشي مع المايك
 					.onChange(of: viewModel.recitation.currentWordKey) {
 						guard let index = spokenLine(in: lines) else { return }
+						followRuler(to: index)
 						withAnimation { proxy.scrollTo("row-\(index)", anchor: .center) }
 					}
 				}
 			} else {
-				rows(page.lines.map { viewModel.displayLine($0) })
+				let lines = page.lines.map { viewModel.displayLine($0) }
+				rows(lines)
+					// المسطرة تمشي مع القارئ والمايك
+					.onChange(of: viewModel.audio.currentWords) {
+						if let index = spokenLine(in: lines) { followRuler(to: index) }
+					}
+					.onChange(of: viewModel.recitation.currentWordKey) {
+						if let index = spokenLine(in: lines) { followRuler(to: index) }
+					}
 			}
+		}
+
+		/// المسطرة تنتقل للسطر اللي يقرأه القارئ أو المستخدم (إذا ما فيه آية محددة)
+		private func followRuler(to index: Int) {
+			guard viewModel.isActive(.ruler), viewModel.selectedAyahID == nil, rulerLine != index else { return }
+			withAnimation(.smooth(duration: 0.25)) { rulerLine = index }
 		}
 
 		private func rows(_ lines: [MushafLine]) -> some View {
@@ -114,6 +136,26 @@ import SwiftUI
 						.frame(height: rowHeight)
 						.id("row-\(index)")
 				}
+			}
+			.background(alignment: .top) { rulerCard(in: lines) }
+		}
+
+		/// بطاقة المسطرة: بطاقة وحدة مدورة تغطي كل أسطرها (حتى لو الآية على أكثر من سطر)،
+		/// بدون إطار، وتاخذ نص التباعد من فوق وتحت فتبقى بنفس الشكل لما يزيد التباعد
+		@ViewBuilder
+		private func rulerCard(in lines: [MushafLine]) -> some View {
+			let targets = rulerTargets(in: lines)
+			if let first = targets.min(), let last = targets.max() {
+				let count = CGFloat(last - first + 1)
+				let height = count * rowHeight + count * rowSpacing
+				RoundedRectangle(cornerRadius: min(24, rowHeight * 0.45), style: .continuous)
+					.fill(isDarkMode ? Color("Font") : Color.white)
+					.shadow(color: .black.opacity(isDarkMode ? 0.08 : 0.12), radius: 14, y: 5)
+					.frame(height: height)
+					.padding(.horizontal, -12)
+					.offset(y: CGFloat(first) * (rowHeight + rowSpacing) - rowSpacing / 2)
+					.animation(.smooth(duration: 0.25), value: first)
+					.allowsHitTesting(false)
 			}
 		}
 
@@ -138,14 +180,16 @@ import SwiftUI
 					}
 
 				case .bismillah:
-					Text(viewModel.bismillahText(line))
+					// البسملة كمان تتلون فيها الحروف الصعبة
+					Text(coloredLetters(viewModel.bismillahText(line),
+										base: darkCard ? Color("Primary") : viewModel.textColor(dark: isDarkMode)))
 						.font(.custom(viewModel.quranFontName, size: fontSize))
-						.foregroundStyle(Color(darkCard ? "Primary" : "Font"))
 						.lineLimit(1)
 						.minimumScaleFactor(0.5)
 						.frame(maxWidth: .infinity, maxHeight: .infinity)
 						.contentShape(Rectangle())
-						.onTapGesture { viewModel.tapPage() }
+						// مع المسطرة: الضغط على البسملة ينقل المسطرة لها
+						.onTapGesture { tap(line: index, ayahID: nil) }
 
 				case .text:
 					MushafLineView(
@@ -155,6 +199,9 @@ import SwiftUI
 						wordSpacing: wordSpacing,
 						isDark: isDarkMode,
 						textColorName: darkCard ? "Primary" : "Font",
+						// لون الخط من الإعدادات (إلا على بطاقة المسطرة الداكنة)
+						customTextColor: darkCard ? nil : viewModel.textUIColor(dark: isDarkMode),
+						letterColors: viewModel.letterColors,
 						hiddenIDs: viewModel.hiddenIDs(on: page),
 						highlightedIDs: highlighted,
 						bookmarkedIDs: viewModel.bookmarks,
@@ -162,8 +209,8 @@ import SwiftUI
 						spokenWords: viewModel.trackedWords,
 						wrongWords: viewModel.recitation.wrongWords,
 						revealedWords: viewModel.recitation.revealedWords,
-						// في الوضع المتمرر السحب للتمرير، والمسطرة تنتقل بالضغط
-						rulerDragEnabled: !isCustomLayout && viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
+						// المسطرة: ضغطة أطول شوي وبعدها سحب (حتى في الصفحة اللي تتمرر)
+						rulerDragEnabled: viewModel.isActive(.ruler) && viewModel.selectedAyahID == nil,
 						slotHeight: rowHeight + rowSpacing,
 						onTap: { ayahID in tap(line: index, ayahID: ayahID) },
 						onLongPress: { ayahID in viewModel.selectAyah(ayahID) },
@@ -173,16 +220,25 @@ import SwiftUI
 				}
 			}
 			.frame(maxWidth: .infinity)
-			.opacity(isDimmed ? 0.35 : 1)
-			.background {
-				if isTarget {
-					// بطاقة المسطرة: تمتد لين أطراف الشاشة مثل التصميم
-					RoundedRectangle(cornerRadius: 16)
-						.fill(isDarkMode ? Color("Font") : Color.white.opacity(0.85))
-						.shadow(color: .black.opacity(0.08), radius: 10, y: 4)
-						.padding(.horizontal, -12)
+			.opacity(isDimmed ? (isDarkMode ? 0.35 : 0.28) : 1)
+
+		}
+
+		/// النص بلونه، والحروف الصعبة كل حرف بلونه (مع حركاته)
+		private func coloredLetters(_ text: String, base: Color) -> AttributedString {
+			let colors = viewModel.letterColors
+			var result = AttributedString()
+			for char in text {
+				var piece = AttributedString(String(char))
+				if let first = char.unicodeScalars.first,
+				   let color = colors[ReadingColors.baseLetter(of: Character(first))] {
+					piece.foregroundColor = Color(uiColor: color)
+				} else {
+					piece.foregroundColor = base
 				}
+				result += piece
 			}
+			return result
 		}
 
 		/// الآية الملونة: المحددة بس (اللي عليها علامة تطلع لها أيقونة على رقمها بدل التلوين)
@@ -213,7 +269,8 @@ import SwiftUI
 				})
 			}
 			if let rulerLine { return [rulerLine] }
-			return lines.firstIndex { $0.kind == .text }.map { [$0] } ?? []
+			// تبدأ من البسملة إذا كانت في الصفحة
+			return lines.firstIndex { Self.isRulerLine($0) }.map { [$0] } ?? []
 		}
 
     private func tap(line index: Int, ayahID: String?) {
@@ -230,9 +287,14 @@ import SwiftUI
 		private func moveRuler(to index: Int, in lines: [MushafLine]) {
 			guard viewModel.selectedAyahID == nil, !lines.isEmpty else { return }
 			let target = min(max(0, index), lines.count - 1)
-			if lines[target].kind == .text {
+			if Self.isRulerLine(lines[target]) {
 				rulerLine = target
 			}
+		}
+
+		/// المسطرة تقدر تقف على أسطر الآيات والبسملة
+		private static func isRulerLine(_ line: MushafLine) -> Bool {
+			line.kind == .text || line.kind == .bismillah
 		}
 	}
 
@@ -270,12 +332,14 @@ struct SurahHeader: View {
                 .foregroundStyle(Color("Font"))
                 .padding(.horizontal, 10)
                 .background {
+                    // الشعاع ورا اسم السورة أخف عشان الاسم يبان
                     Image("SurahOrnament")
                         .resizable()
                         .scaledToFit()
                         .frame(width: nameSize * 3.8)
                         .opacity(0.15)
                         .offset(y: 4)
+                        .opacity(0.35)
                 }
 
             Text("الجزء \(juz.arabicDigits) · \(surah.ayahCount.arabicDigits) آيات")

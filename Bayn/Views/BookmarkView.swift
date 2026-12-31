@@ -1,14 +1,5 @@
 import SwiftUI
 
-// MARK: - 1. Model
-struct Bookmark: Identifiable {
-    let id: String      // "سورة:آية"
-    let surah: String
-    let ayahNumber: Int
-    let text: String
-    let isLatest: Bool
-}
-
 // MARK: - 2. Shared style
 struct BookmarkTheme {
     let isDark: Bool
@@ -181,11 +172,11 @@ struct BookmarkCard: View {
 
 // MARK: - 5. Previews
 #Preview("Light") {
-    BookmarksView(viewModel: MushafViewModel())
-        .preferredColorScheme(.light)
+	BookmarksView(viewModel: MushafViewModel())
+		.preferredColorScheme(.light)
 }
 
 #Preview("Dark") {
-    BookmarksView(viewModel: MushafViewModel())
-        .preferredColorScheme(.dark)
+	BookmarksView(viewModel: MushafViewModel())
+		.preferredColorScheme(.dark)
 }

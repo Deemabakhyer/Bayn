@@ -22,7 +22,8 @@ struct SearchField: View {
 
         let query = MushafViewModel.normalize(searchText).trimmingCharacters(in: .whitespaces)
         let surahs = scope == .all ? viewModel.searchSurahs(searchText) : []
-        let ayahs = viewModel.searchAyahs(searchText, scope: scope)
+        // يسامح في الحروف اللي تتلخبط (عسر القراءة)
+        let ayahs = viewModel.searchAyahsForgiving(searchText, scope: scope)
 
         VStack(alignment: .leading, spacing: 14) {
 
@@ -31,8 +32,21 @@ struct SearchField: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color("Font").opacity(0.5))
 
-                RightAlignedTextField(text: $searchText, placeholder: "بحث",
-                                      fontName: viewModel.uiFontName, fontSize: 17)
+                RightAlignedTextField(text: $searchText, placeholder: "اكتب كلمة أو اسم سورة",
+                                      fontName: viewModel.uiFontName, fontSize: 19)
+
+                // مسح سريع بدل ما يمسح حرف حرف
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(Color("Font").opacity(0.45))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("مسح")
+                }
             }
             .padding(.horizontal, 18)
             .frame(height: 52)
@@ -57,11 +71,12 @@ struct SearchField: View {
                         .buttonStyle(.plain)
                     }
 
-                    // عدد النتائج
-                    if query.count >= 2, ayahs.total > 0 {
-                        Text(resultsLabel(ayahs.total))
-                            .font(.custom(viewModel.uiFontName, size: 13))
-                            .foregroundStyle(Color("Font").opacity(0.6))
+                    // عدد النتائج (أو رسالة توضح وش يسوي)
+                    if let status = statusText(query: query, total: ayahs.total,
+                                               approximate: ayahs.approximate, hasSurahs: !surahs.isEmpty) {
+                        Text(status)
+                            .font(.custom(viewModel.uiFontName, size: 15))
+                            .foregroundStyle(Color("Font").opacity(0.7))
                             .padding(.top, surahs.isEmpty ? 0 : 6)
                     }
 
@@ -70,7 +85,7 @@ struct SearchField: View {
                         Button {
                             viewModel.goTo(ayah.id)
                         } label: {
-                            ayahRow(ayah, query: query)
+                            ayahRow(ayah, query: query, approximate: ayahs.approximate)
                         }
                         .buttonStyle(.plain)
                     }
@@ -104,7 +119,7 @@ struct SearchField: View {
     private func surahRow(_ surah: Surah) -> some View {
         HStack {
             Text("سورة \(surah.name)")
-                .font(.custom("thmanyahsans-Bold", size: 15))
+                .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 17))
                 .foregroundStyle(Color("Font"))
             Spacer()
             Text("\(surah.ayahCount.arabicDigits) آية")
@@ -115,11 +130,11 @@ struct SearchField: View {
         .background(RoundedRectangle(cornerRadius: 24).fill(cardColor))
     }
 
-    private func ayahRow(_ ayah: Ayah, query: String) -> some View {
+    private func ayahRow(_ ayah: Ayah, query: String, approximate: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("سورة \(viewModel.surah(ayah.sura)?.name ?? "")")
-                    .font(.custom("thmanyahsans-Bold", size: 15))
+                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 15))
                     .foregroundStyle(Color("Font"))
                 Spacer()
                 Text("الآية \(ayah.number.arabicDigits)")
@@ -127,8 +142,9 @@ struct SearchField: View {
                     .foregroundStyle(Color("Font").opacity(0.5))
             }
 
-            Text(highlightedAyah(ayah, query: query))
-                .font(.custom(viewModel.quranFontName, size: 22))
+            Text(highlightedAyah(ayah, query: query, approximate: approximate))
+                .font(.custom(viewModel.quranFontName, size: 25))
+                .lineSpacing(6)
                 .foregroundStyle(Color("Font"))
                 .multilineTextAlignment(.leading)
         }
@@ -138,6 +154,16 @@ struct SearchField: View {
     }
 
     // MARK: - النصوص
+
+    private func statusText(query: String, total: Int, approximate: Bool, hasSurahs: Bool) -> String? {
+        if query.count >= 2, total > 0 {
+            let label = resultsLabel(total)
+            return approximate ? "ما لقينا نفس الكتابة، هذي \(label) قريبة منها" : label
+        }
+        if query.count == 1 { return "اكتب حرفين أو أكثر" }
+        if query.count >= 2, !hasSurahs { return "ما فيه نتائج، جرب كلمة ثانية من الآية" }
+        return nil
+    }
 
     /// «نتيجة واحدة / نتيجتان / ٣ نتائج / ١١ نتيجة» + من وين
     private func resultsLabel(_ count: Int) -> String {
@@ -153,9 +179,13 @@ struct SearchField: View {
 
     /// الآية بخط المصحف، والكلمة اللي انبحث عنها ملونة.
     /// البحث يصير بالنص الإملائي، والكلمة تتلون في النص العثماني بنفس ترتيبها في الآية
-    private func highlightedAyah(_ ayah: Ayah, query: String) -> AttributedString {
+    private func highlightedAyah(_ ayah: Ayah, query rawQuery: String, approximate: Bool = false) -> AttributedString {
         let shownWords = ayah.text.split(separator: " ").map(String.init)
-        let searchWords = ayah.simpleText.split(separator: " ").map { MushafViewModel.normalize(String($0)) }
+        // النتائج القريبة: نقارن بعد ما نجمع الحروف المتشابهة
+        let searchWords: [String] = ayah.simpleText.split(separator: " ").map { word in
+            approximate ? MushafViewModel.looseKey(String(word)) : MushafViewModel.normalize(String(word))
+        }
+        let query: String = approximate ? MushafViewModel.looseKey(rawQuery) : rawQuery
         let queryCount = max(1, query.split(separator: " ").count)
 
         // الكلمات اللي فيها البحث

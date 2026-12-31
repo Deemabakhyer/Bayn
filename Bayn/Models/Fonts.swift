@@ -17,7 +17,8 @@ enum AppFont: String {
     case maqroo          = "Maqroo"
 
     func font(size: CGFloat) -> Font {
-        .custom(rawValue, size: size)
+        // الخط اللي اختاره المستخدم يتطبق على خطوط التطبيق (مو الخط العثماني)
+        .custom(self == .uthmani ? rawValue : FontChoice.shared.resolve(rawValue), size: size)
     }
 
     static func ui(size: CGFloat, style: QuranFontStyle) -> Font {

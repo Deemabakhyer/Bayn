@@ -36,7 +36,7 @@
 
 	 /// يعيد لف أسطر الصفحة على العرض المتاح
 	 func reflow(_ lines: [MushafLine], width: CGFloat, fontSize: CGFloat, wordSpacing: CGFloat) -> [MushafLine] {
-		 let key = "\(lines.first?.page ?? 0)|\(width)|\(fontSize)|\(wordSpacing)|\(fontStyle.rawValue)|\(showTashkeel)"
+		 let key = "\(lines.first?.page ?? 0)|\(width)|\(fontSize)|\(wordSpacing)|\(fontStyle.rawValue)|\(customFontName)|\(showTashkeel)"
 		 if let cached = reflowCache[key] { return cached }
 		 if reflowCache.count > 30 { reflowCache = [:] }
 		 let built = reflowLines(lines, width: width, fontSize: fontSize, wordSpacing: wordSpacing)
