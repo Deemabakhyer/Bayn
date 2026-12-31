@@ -14,7 +14,7 @@
 		case bookmarks = "المرجعيات"
 
 		/// التبويبات اللي تطلع في الشريط اللي تحت
-		static let tabBarCases: [AppTab] = [.quran, .bookmarks]
+		static let tabBarCases: [AppTab] = [.index, .quran, .bookmarks]
 
 		var icon: String {
 			switch self {
@@ -34,7 +34,7 @@
 	@Observable
 	final class SettingsRouter {
 		var isShowingSettings = false
-		/// الفهرس: يفتح من الشريط الجانبي
+		/// الفهرس: يفتح من الشريط الجانبي (محفوظ للتوافق إذا احتجته لاحقاً)
 		var isShowingIndex = false
 	}
 
@@ -53,9 +53,7 @@
 			@Bindable var audio = mushaf.audio
 
 			ZStack {
-
 				ZStack(alignment: .bottom) {
-
 					Group {
 						switch selection {
 						case .index:
@@ -65,10 +63,11 @@
 							.environment(\.layoutDirection, .rightToLeft)
 						case .quran:
 							MushafView(viewModel: mushaf)
-							case .bookmarks:
-								BookmarksView(viewModel: mushaf, onOpen: { selection = .quran })
+						case .bookmarks:
+							BookmarksView(viewModel: mushaf, onOpen: { selection = .quran })
 						}
 					}
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
 
 					VStack(spacing: 10) {
 						// شريط القارئ: يختفي مع باقي الأشرطة لما تلمس الصفحة (والتلاوة تكمل)، عشان ما يغطي على القراءة
@@ -84,11 +83,12 @@
 						}
 					}
 					.padding(.bottom, 8)
+					.allowsHitTesting(showsBar || audio.isActive)
 				}
 				.animation(.smooth, value: showsBar)
 				.animation(.smooth, value: audio.isActive)
 				.environment(\.layoutDirection, .rightToLeft)
-				// الفهرس: من زر الشريط الجانبي، ويقفل لما تختار سورة
+				// الفهرس كـ sheet (اختياري للتوافق)
 				.sheet(isPresented: $router.isShowingIndex) {
 					IndexView(mushaf: mushaf) {
 						router.isShowingIndex = false
@@ -108,7 +108,6 @@
 				if router.isShowingSettings {
 					settingsScreen
 						.environment(\.layoutDirection, .rightToLeft)
-						// trailing هنا = اليمين لأن الحاوية leftToRight
 						.transition(.move(edge: .trailing))
 						.zIndex(1)
 				}
@@ -132,7 +131,7 @@
 				}
 			}
 			.environment(router)
-			.environment(\.layoutDirection, .leftToRight)
+			.environment(\.layoutDirection, .rightToLeft)
 		}
 
 		private var settingsScreen: some View {
@@ -168,7 +167,6 @@
 
 			HStack(spacing: 4) {
 
-				// الفهرس انتقل للشريط الجانبي
 				ForEach(AppTab.tabBarCases, id: \.self) { tab in
 
 					let isOn = selection == tab
