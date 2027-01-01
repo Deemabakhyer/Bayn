@@ -56,7 +56,7 @@ private struct SubpageHeader: View {
                 Text(title)
                     .font(AppFont.ui(size: style.fontStyle == .readable ? 36 : 30, style: style.fontStyle))
                     .foregroundStyle(style.primaryText)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, .leftToRight)
                 Capsule()
                     .fill(style.accent.opacity(0.8))
                     .frame(width: 150, height: 2.5)
@@ -252,8 +252,7 @@ struct AboutView: View {
                     section("المصادر",
                             "نص المصحف وأسطره من مجمع الملك فهد لطباعة المصحف الشريف، والنص الإملائي من Tanzil، والتلاوات من Quran.com، ومتابعة القراءة بموديل Whisper عن طريق WhisperKit. الخطوط: مقروء وثمانية والخط العثماني.")
 
-                    // الأسماء تنضاف بعدين
-                    section("الفريق", "")
+                    section("الفريق", "متدربات اكاديمية ابل: فاطمه ال صفيه، رناد المحيسني، ديمه باخير، ايمان غمري، وفاء محمد")
 
                     style.caption("الإصدار \(version)")
                         .padding(.horizontal, 4)
@@ -273,7 +272,7 @@ struct AboutView: View {
                 .foregroundStyle(style.primaryText.opacity(0.85))
                 .lineSpacing(6)
                 .multilineTextAlignment(.leading)
-                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.layoutDirection, .leftToRight)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .settingsCard(style)

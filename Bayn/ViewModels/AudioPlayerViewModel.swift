@@ -33,10 +33,14 @@ final class AudioPlayerViewModel {
     /// الوقت داخل الآية الحالية والمدة كاملة (بالثواني)
     private(set) var currentTime: Double = 0
     private(set) var duration: Double = 0
+    /// الوقت داخل السورة كاملة وطولها (بالثواني). طول كل آية من توقيت آخر كلمة فيها،
+    /// فممكن يختلف ثانية أو ثنتين عن الحقيقي. صفر = ما عندنا توقيت (الشريط يمشي على الآية)
+    private(set) var surahTime: Double = 0
+    private(set) var surahDuration: Double = 0
     /// سرعة القراءة
     private(set) var rate: Float = 1
     static let rates: [Float] = [0.75, 1, 1.25, 1.5]
-    /// تكرار الآية الحالية (للحفظ)
+    /// تكرار السورة الحالية: لما تخلص آخر آية يرجع لأول السورة
     private(set) var isRepeating = false
 
     var isActive: Bool { state != .idle }
@@ -79,6 +83,8 @@ final class AudioPlayerViewModel {
     @ObservationIgnored private var lastQueuedSura = 0
     @ObservationIgnored private var isQueueingNext = false
     @ObservationIgnored private var cache: [String: [VerseAudio]] = [:]
+    /// طول كل آية في السورة (بالثواني)، حسب "القارئ:السورة". فاضي = ما فيه توقيت كامل
+    @ObservationIgnored private var ayahDurations: [String: [Double]] = [:]
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
@@ -110,15 +116,16 @@ final class AudioPlayerViewModel {
                 self.updateNowPlaying()
             }
         }
-        // التكرار: لما تخلص الآية نرجعها من أولها
+        // التكرار: لما تخلص آخر آية في السورة نرجع لأول السورة
         endObserver = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
         ) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, self.isRepeating,
-                      let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
-                self.player.seek(to: .zero)
-                self.player.play()
+                      let item = note.object as? AVPlayerItem, item === self.player.currentItem,
+                      let track = self.tracks[ObjectIdentifier(item)], let ayah = track.ayah,
+                      ayah >= self.ayahCount(track.sura) else { return }
+                self.play(sura: track.sura, ayah: 1)
             }
         }
         setupRemoteCommands()
@@ -127,7 +134,8 @@ final class AudioPlayerViewModel {
     // MARK: - التحكم
 
     /// يبدأ القراءة من آية
-    func play(sura: Int, ayah: Int) {
+    /// startAt: من أي ثانية داخل الآية يبدأ (من السحب على الشريط)
+    func play(sura: Int, ayah: Int, startAt: Double = 0) {
         stop()
         state = .loading
         errorMessage = nil
@@ -139,9 +147,13 @@ final class AudioPlayerViewModel {
             do {
                 let verses = try await self.verses(reciter: reciterID, sura: sura)
                 guard !Task.isCancelled else { return }
-                self.enqueue(sura: sura, from: ayah, verses: verses)
+                // السحب لنص الآية: ما نشغل البسملة قبلها
+                self.enqueue(sura: sura, from: ayah, verses: verses, bismillah: startAt == 0)
                 self.activateSession()
                 self.player.play()
+                if startAt > 0 {
+                    _ = await self.player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600))
+                }
                 self.state = .playing
                 self.updateNowPlaying()
             } catch {
@@ -185,8 +197,12 @@ final class AudioPlayerViewModel {
 
     func toggleRepeat() {
         isRepeating.toggle()
-        // وقت التكرار ما ينتقل للآية اللي بعدها
-        player.actionAtItemEnd = isRepeating ? .pause : .advance
+        // لو وقفنا التكرار وهو قريب من آخر السورة: نجهز السورة اللي بعدها عشان يكمل
+        if !isRepeating, let track = currentTrack, let ayah = track.ayah,
+           ayah >= ayahCount(track.sura) - 1, track.sura == lastQueuedSura,
+           lastQueuedSura < 114, !isQueueingNext {
+            queueNextSurah()
+        }
     }
 
     /// السحب على خط التقدم (من ٠ إلى ١ داخل الآية)
@@ -195,6 +211,50 @@ final class AudioPlayerViewModel {
         let target = min(max(fraction, 0), 1) * duration
         currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+    }
+
+    /// السحب على خط تقدم السورة (من ٠ إلى ١): يروح للآية الصح وللثانية الصح داخلها
+    func seekInSurah(to fraction: Double) {
+        guard let track = currentTrack, let lengths = durations(sura: track.sura) else {
+            seek(to: fraction)
+            return
+        }
+        let total = lengths.reduce(0, +)
+        guard total > 0 else { return }
+        var target = min(max(fraction, 0), 1) * total
+        let surahTarget = target
+        var ayah = 1
+        while ayah < lengths.count, target >= lengths[ayah - 1] {
+            target -= lengths[ayah - 1]
+            ayah += 1
+        }
+        if track.ayah == ayah {
+            currentTime = target
+            player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+        } else {
+            play(sura: track.sura, ayah: ayah, startAt: target)
+        }
+        // الشريط يبقى مكان السحب وقت التحميل
+        surahTime = surahTarget
+        surahDuration = total
+    }
+
+    /// طول كل آية في السورة من توقيت آخر كلمة فيها (إذا كل الآيات لها توقيت)
+    private func durations(sura: Int) -> [Double]? {
+        let key = "\(reciter.id):\(sura)"
+        if let known = ayahDurations[key] { return known.isEmpty ? nil : known }
+        guard let verses = cache[key] else { return nil }
+        var result: [Double] = []
+        for (index, verse) in verses.enumerated() {
+            guard verse.ayah == index + 1, let end = verse.segments.map({ $0[3] }).max(), end > 0 else {
+                ayahDurations[key] = []
+                return nil
+            }
+            result.append(Double(end) / 1000)
+        }
+        let complete = result.count == ayahCount(sura) && !result.isEmpty
+        ayahDurations[key] = complete ? result : []
+        return complete ? result : nil
     }
 
     /// الآية اللي قبل (ولو مشى من الآية أكثر من ثانيتين يرجع لأولها)
@@ -235,6 +295,8 @@ final class AudioPlayerViewModel {
         progress = 0
         currentTime = 0
         duration = 0
+        surahTime = 0
+        surahDuration = 0
         errorMessage = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
@@ -254,10 +316,10 @@ final class AudioPlayerViewModel {
 
     // MARK: - الطابور
 
-    private func enqueue(sura: Int, from ayah: Int, verses: [VerseAudio]) {
+    private func enqueue(sura: Int, from ayah: Int, verses: [VerseAudio], bismillah: Bool = true) {
         let list = verses.filter { $0.ayah >= ayah }
         // البسملة قبل أول آية (إلا الفاتحة لأنها آية منها، والتوبة ما فيها بسملة)
-        if ayah == 1, sura != 1, sura != 9, let first = list.first {
+        if bismillah, ayah == 1, sura != 1, sura != 9, let first = list.first {
             let bismillah = first.url.deletingLastPathComponent().appendingPathComponent("001001.mp3")
             add(AVPlayerItem(url: bismillah), Track(sura: sura, ayah: nil, segments: []))
         }
@@ -287,7 +349,8 @@ final class AudioPlayerViewModel {
         updateNowPlaying()
 
         // قرب يخلص السورة: نجهز السورة اللي بعدها عشان يكمل بدون وقفة
-        if let ayah = track.ayah, ayah >= ayahCount(track.sura) - 1,
+        // (وقت تكرار السورة ما نجهز اللي بعدها)
+        if !isRepeating, let ayah = track.ayah, ayah >= ayahCount(track.sura) - 1,
            track.sura == lastQueuedSura, lastQueuedSura < 114, !isQueueingNext {
             queueNextSurah()
         }
@@ -314,6 +377,20 @@ final class AudioPlayerViewModel {
             let d = player.currentItem?.duration.seconds ?? 0
             duration = d.isFinite ? d : 0
             currentTime = time.seconds.isFinite ? min(time.seconds, duration > 0 ? duration : time.seconds) : 0
+            // الوقت داخل السورة: أطوال الآيات اللي قبل + الوقت داخل الآية الحالية
+            if let track = currentTrack {
+                if let lengths = durations(sura: track.sura) {
+                    surahDuration = lengths.reduce(0, +)
+                    if let ayah = track.ayah, ayah >= 1, ayah <= lengths.count {
+                        surahTime = lengths[..<(ayah - 1)].reduce(0, +) + min(currentTime, lengths[ayah - 1])
+                    } else {
+                        surahTime = 0      // البسملة
+                    }
+                } else {
+                    surahDuration = 0
+                    surahTime = 0
+                }
+            }
         }
         guard state != .idle, state != .loading, let track = currentTrack, let ayah = track.ayah else {
             if currentTrack?.ayah == nil { currentWords = nil }

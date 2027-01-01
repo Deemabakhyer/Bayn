@@ -3,7 +3,7 @@
 //  Bayn
 //
 //  المشغل فوق التاب بار، بنفس شكل "قيد التشغيل" في الآيفون:
-//  اسم القارئ والآية، خط تقدم الآية مع الوقت، والسرعة والتنقل والتشغيل والتكرار
+//  اسم القارئ والآية، خط تقدم السورة مع الوقت، والسرعة والتنقل والتشغيل والتكرار
 //
 
 import SwiftUI
@@ -16,10 +16,15 @@ struct PlayerBar: View {
     /// وقت السحب على خط التقدم (قبل ما نترك الإصبع)
     @State private var scrubFraction: Double?
 
+    /// الشريط والوقت للسورة كاملة، وإذا ما عندنا توقيت السورة يرجع للآية
+    private var usesSurah: Bool { audio.surahDuration > 0 }
+    private var totalTime: Double { usesSurah ? audio.surahDuration : audio.duration }
+    private var elapsedTime: Double { usesSurah ? audio.surahTime : audio.currentTime }
+
     private var fraction: Double {
         if let scrubFraction { return scrubFraction }
-        guard audio.duration > 0 else { return 0 }
-        return min(audio.currentTime / audio.duration, 1)
+        guard totalTime > 0 else { return 0 }
+        return min(elapsedTime / totalTime, 1)
     }
 
     var body: some View {
@@ -34,8 +39,6 @@ struct PlayerBar: View {
         .foregroundStyle(Color.Parchment)
         .glassEffect(.regular.tint(Color.Moss.opacity(0.6)), in: .rect(cornerRadius: 34))
         .shadow(color: .black.opacity(0.18), radius: 20, y: 8)
-        // أزرار التشغيل وخط الوقت ما تنقلب في العربي (مثل مشغل الآيفون)
-        .environment(\.layoutDirection, .leftToRight)
     }
 
     // MARK: - فوق: البث، القارئ والآية، الإغلاق
@@ -65,7 +68,6 @@ struct PlayerBar: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .environment(\.layoutDirection, .rightToLeft)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -84,18 +86,23 @@ struct PlayerBar: View {
         }
     }
 
-    // MARK: - خط التقدم مع الوقت
+    // MARK: - خط التقدم مع الوقت (RTL)
 
     private var timeline: some View {
         HStack(spacing: 12) {
-            Text(Self.time(fraction * audio.duration))
-                .frame(width: 44, alignment: .leading)
+            Text(Self.time(fraction * totalTime))
+                .frame(width: 52, alignment: .leading)
 
             GeometryReader { geo in
-                ZStack(alignment: .leading) {
+                let raw = scrubFraction ?? fraction
+                let clamped = min(max(raw, 0), 1)
+
+                // الشريط يتعبى من اليمين. نثبت اتجاهه تحت (leftToRight) عشان SwiftUI ما يقلب
+                // الجهات مرة ثانية في العربي، فاليمين يبقى يمين
+                ZStack(alignment: .trailing) {
                     Capsule().fill(Color.Parchment.opacity(0.22))
                     Capsule().fill(Color.Parchment)
-                        .frame(width: max(12, geo.size.width * fraction))
+                        .frame(width: max(12, geo.size.width * clamped))
                 }
                 .frame(height: scrubFraction == nil ? 7 : 11)
                 .frame(maxHeight: .infinity)
@@ -103,47 +110,53 @@ struct PlayerBar: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
-                            scrubFraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            // أول الشريط يمين وآخره يسار
+                            let ratio = 1 - value.location.x / max(geo.size.width, 1)
+                            scrubFraction = min(max(ratio, 0), 1)
                         }
                         .onEnded { _ in
-                            if let scrubFraction { audio.seek(to: scrubFraction) }
+                            if let scrubFraction {
+                                if usesSurah { audio.seekInSurah(to: scrubFraction) } else { audio.seek(to: scrubFraction) }
+                            }
                             scrubFraction = nil
                         }
                 )
                 .animation(.easeOut(duration: 0.15), value: scrubFraction == nil)
+                .environment(\.layoutDirection, .leftToRight)
             }
             .frame(height: 24)
             .accessibilityElement()
-            .accessibilityLabel("تقدم الآية")
-            .accessibilityValue(Self.time(audio.currentTime))
+            .accessibilityLabel(usesSurah ? "تقدم السورة" : "تقدم الآية")
+            .accessibilityValue(Self.time(elapsedTime))
 
-            Text("-" + Self.time(max(audio.duration - fraction * audio.duration, 0)))
-                .frame(width: 50, alignment: .trailing)
+            Text("-" + Self.time(max(totalTime - fraction * totalTime, 0)))
+                .frame(width: 58, alignment: .trailing)
         }
         .font(.custom(FontChoice.shared.resolve("thmanyahsans-Medium"), size: 14))
         .foregroundStyle(Color.Parchment.opacity(0.6))
         .monospacedDigit()
     }
 
-    // MARK: - الأزرار
+    // MARK: - الأزرار (من اليمين لليسار في RTL)
 
     private var controls: some View {
         HStack {
-            Button(action: audio.cycleRate) {
-                Text(Self.rateLabel(audio.rate))
-                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 19))
+            Button(action: audio.toggleRepeat) {
+                Image(systemName: "repeat")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(audio.isRepeating ? Color.Lilac : Color.Parchment)
                     .frame(width: 52, height: 44)
             }
-            .accessibilityLabel("السرعة")
+            .accessibilityLabel(audio.isRepeating ? "إيقاف تكرار السورة" : "تكرار السورة")
 
             Spacer()
 
-            Button(action: audio.previousAyah) {
-                Image(systemName: "backward.fill")
+            Button(action: audio.nextAyah) {
+                Image(systemName: "forward.fill")
                     .font(.system(size: 28))
                     .frame(width: 52, height: 44)
             }
-            .accessibilityLabel("الآية السابقة")
+            .accessibilityLabel("الآية التالية")
 
             Spacer()
 
@@ -163,22 +176,21 @@ struct PlayerBar: View {
 
             Spacer()
 
-            Button(action: audio.nextAyah) {
-                Image(systemName: "forward.fill")
+            Button(action: audio.previousAyah) {
+                Image(systemName: "backward.fill")
                     .font(.system(size: 28))
                     .frame(width: 52, height: 44)
             }
-            .accessibilityLabel("الآية التالية")
+            .accessibilityLabel("الآية السابقة")
 
             Spacer()
 
-            Button(action: audio.toggleRepeat) {
-                Image(systemName: audio.isRepeating ? "repeat.1" : "repeat")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(audio.isRepeating ? Color.Lilac : Color.Parchment)
+            Button(action: audio.cycleRate) {
+                Text(Self.rateLabel(audio.rate))
+                    .font(.custom(FontChoice.shared.resolve("thmanyahsans-Bold"), size: 19))
                     .frame(width: 52, height: 44)
             }
-            .accessibilityLabel(audio.isRepeating ? "إيقاف تكرار الآية" : "تكرار الآية")
+            .accessibilityLabel("السرعة")
         }
         .buttonStyle(.plain)
     }
@@ -218,4 +230,5 @@ private struct AirPlayButton: UIViewRepresentable {
     PlayerBar(audio: AudioPlayerViewModel())
         .padding()
         .background(Color.Moss)
+        .environment(\.layoutDirection, .rightToLeft)
 }

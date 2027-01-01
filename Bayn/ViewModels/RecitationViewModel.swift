@@ -9,7 +9,8 @@
 //  - آخر سطر: يتحكم عليه لما يسكت ثانية ونص
 //  - إذا رجع وصحح كلمة في نفس السطر: ما تتلون أحمر
 //  - إذا رجع لسطر قبل في نفس الصفحة (قال ٣ كلمات ورا بعض منه): يرجع معه ويحكم عليه من جديد
-//  - مع العين: السطر يظهر بعد ما يخلصه
+//  - مع العين: السطر يظهر أول ما يقول آخر كلمة فيه
+//  - التلوين ينتقل للسطر الجديد أول ما يقول آخر كلمة في السطر الحالي
 //  - حركة آخر حرف في الكلمة اللي يوقف عليها (آخر الآية أو علامة وقف) ما نحكم عليها
 //  - الحروف المقطعة (الٓمٓ، يسٓ...): الموديل يكتبها بأشكال كثيرة، فنقبل أي شي ينقال مكانها،
 //    وتطلع حمراء بس إذا نطّها
@@ -127,9 +128,6 @@ final class RecitationViewModel {
     private static let interval: Duration = .milliseconds(400)
     /// سكوت بعد آخر كلمة في السطر = خلّص
     private static let endOfLineSilence: Duration = .milliseconds(1500)
-    /// إذا الصوت فيه سطر خلصه وطال كل هذا بدون سكتة، نقص من أقصر سكتة بين كلمتين
-    /// (الصوت الطويل يبطّئ الموديل). داخل السطر نفسه ما نقص أبداً
-    private static let maxClipSeconds = 20
     /// الموديل ما يقبل أطول من ٣٠ ثانية
     private static let hardLimitSeconds = 28
     /// كم كلمة ورا بعض لازم يقولها من سطر قبل عشان نرجع له
@@ -326,9 +324,14 @@ final class RecitationViewModel {
                 lastProgressSample = end
             }
 
-            // خلص السطر؟ قال كلمتين من اللي بعده، أو وصل آخر كلمة وسكت
+            // قال آخر كلمة في السطر: يظهر مع العين على طول (الأحمر يجي بعد ما يتحكم عليه)
             let line = lines[currentLine]
-            let passed = (result.last ?? -1) >= line.end + 1
+            if (bestLast ?? -1) >= line.end - 1 {
+                revealedUpTo = max(revealedUpTo, line.end)
+            }
+
+            // خلص السطر؟ قال أول كلمة من اللي بعده، أو وصل آخر كلمة وسكت
+            let passed = (result.last ?? -1) >= line.end
             let silent = (bestLast ?? -1) >= line.end - 1
                 && ContinuousClock.now - lastProgress > Self.endOfLineSilence
             if passed || silent {
@@ -411,30 +414,35 @@ final class RecitationViewModel {
                                samples: ContiguousArray<Float>, clipFrom: Int, end: Int) {
         guard currentLine < lines.count else { return }
         let lineStart = lines[currentLine].start
-        let tooLong = end - clipFrom > Self.sampleRate * Self.maxClipSeconds
         guard currentLine > clipFirstLine else { return }
 
         var cut: Int?
+        var atPause = true
         if let k = result.heardAt.filter({ $0.key >= lineStart }).min(by: { $0.key < $1.key })?.value,
            heardCount > 0 {
             // بدأ السطر الجديد: نقدّر وين بدأت أول كلمة منه، وندور على سكتة قبلها
             let estimate = clipFrom + (end - clipFrom) * k / heardCount
             cut = Self.pause(in: samples, clipFrom: clipFrom, from: estimate - Self.sampleRate * 3 / 2,
                              to: estimate + Self.sampleRate / 5)
-            if cut == nil, tooLong {
-                // قرأ كثير بدون ما يسكت: نقص من أقصر سكتة بين كلمتين
+            if cut == nil {
+                // ما وقف بين السطرين: نقص من أقصر سكتة بين كلمتين، عشان يبقى الصوت قصير والموديل سريع
+                atPause = false
                 cut = Self.quietestPoint(in: samples, from: max(clipFrom, estimate - Self.sampleRate * 8 / 10),
                                          to: min(end - Self.sampleRate / 2, estimate + Self.sampleRate / 5))
             }
         } else {
-            // خلص السطر وسكت، ولسه ما بدأ اللي بعده: نقص في نص السكتة
+            // خلص السطر وسكت: نقص في نص **أول** سكتة بعد آخر كلمة قالها
+            // (لو بدأ يقرأ اللي بعده، ما نقص كلامه الجديد)
             cut = Self.pause(in: samples, clipFrom: clipFrom,
-                             from: lastProgressSample - Self.sampleRate / 2, to: end)
+                             from: lastProgressSample - Self.sampleRate / 2, to: end, earliest: true)
         }
         guard let cut, cut > clipStart else { return }
         print("✂️ قص الصوت قبل السطر \(currentLine + 1)")   // 🔎 مؤقت
         clipStart = cut
-        clipAlignFrom = max(0, lineStart - 3)
+        // نطابق من أول السطر الجديد. لو قصينا بين كلمتين (مو في سكتة) ممكن يبقى في أول الصوت
+        // طرف كلمة وحدة من السطر اللي قبل، فنرجع كلمة وحدة بس.
+        // (قبل كنا نرجع ٣ كلمات، فإذا تكررت كلمات مثل «الرحمن الرحيم» تطابقت مع السطر الغلط)
+        clipAlignFrom = max(0, atPause ? lineStart : lineStart - 1)
         clipFirstLine = currentLine
     }
 
@@ -442,7 +450,8 @@ final class RecitationViewModel {
 
     /// أقرب سكتة (٢٠٠ مللي ثانية على الأقل) لآخر المدى بين `from` و`to`، ويرجع نصها.
     /// السكتة = صوت أهدى بكثير من الكلام اللي في الصوت كله
-    private static func pause(in samples: ContiguousArray<Float>, clipFrom: Int, from: Int, to: Int) -> Int? {
+    private static func pause(in samples: ContiguousArray<Float>, clipFrom: Int, from: Int, to: Int,
+                              earliest: Bool = false) -> Int? {
         let frame = sampleRate / 20   // ٥٠ مللي ثانية
         let from = max(from, clipFrom, 0)
         let to = min(to, samples.count)
@@ -463,6 +472,26 @@ final class RecitationViewModel {
         levels.sort()
         let speech = levels[Int(Double(levels.count - 1) * 0.8)]
         let threshold = speech * 0.15
+
+        if earliest {
+            // نمشي من أول المدى لآخره: أول ٤ أجزاء هادية ورا بعض
+            var runStart: Int?
+            var count = 0
+            at = from
+            while at + frame <= to {
+                if level(at) < threshold {
+                    if runStart == nil { runStart = at }
+                    count += 1
+                } else {
+                    if count >= 4, let runStart { return (runStart + at) / 2 }
+                    runStart = nil
+                    count = 0
+                }
+                at += frame
+            }
+            if count >= 4, let runStart { return (runStart + at) / 2 }
+            return nil
+        }
 
         // نمشي من آخر المدى لأوله وندور على ٤ أجزاء هادية ورا بعض
         var runEnd: Int?
@@ -610,10 +639,15 @@ final class RecitationViewModel {
         if wrongMap != wrongWords { wrongWords = wrongMap }
         if revealedMap != revealedWords { revealedWords = revealedMap }
 
-        // التلوين: جزء الآية اللي يقرأه في السطر الحالي
+        // التلوين: جزء الآية اللي يقرأه في السطر الحالي.
+        // إذا قال آخر كلمة في السطر، ينتقل على طول لأول السطر اللي بعده
         guard currentLine < lines.count else { return }
-        let line = lines[currentLine]
-        let position = max(bestLast ?? line.start, line.start)
+        var shown = currentLine
+        if let b = bestLast, b >= lines[currentLine].end - 1, currentLine + 1 < lines.count {
+            shown += 1
+        }
+        let line = lines[shown]
+        let position = shown == currentLine ? max(bestLast ?? line.start, line.start) : line.start
         let part = line.parts.first { position < $0.end } ?? line.parts[line.parts.count - 1]
         if currentAyahID != part.ayahID { currentAyahID = part.ayahID }
         if currentWords != part.range { currentWords = part.range }
