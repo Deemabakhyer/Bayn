@@ -4,7 +4,7 @@ import TipKit
 // MARK: - التلميحات بالترتيب
 enum TourStep: Int, CaseIterable {
     case ruler, listen, record, hide, bookmark, search, settings
-    case fontSize, fontType, lineSpacing, wordSpacing, appearance, colors, letters, stats
+    case fontSize, preview, tashkeel, fontType, lineSpacing, wordSpacing, appearance, colors, letters, stats
     case index, bookmarks
 
     var info: (title: String, text: String) {
@@ -24,8 +24,10 @@ enum TourStep: Int, CaseIterable {
         case .colors: ("ألوان القراءة", "اختر لون الصفحة والخط، وشاهد النتيجة في المعاينة.")
         case .letters: ("الحروف الصعبة", "اختر حرفًا ولونًا له، فيتلون في المصحف كاملًا.")
         case .stats: ("إحصائياتي", "تابع قراءتك وصفحاتك وأيامك المتتالية.")
-        case .index: ("الفهرس", "أكمل من حيث توقفت، أو تصفح السور.")
+        case .index: ("أكمل من حيث توقفت", "تعيدك إلى آخر موضع وصلت إليه في التلاوة أو الحفظ، دون الحاجة إلى حفظه في المرجعيات.")
         case .bookmarks: ("المرجعيات", "آياتك المحفوظة للرجوع إليها.")
+        case .preview: ("المعاينة", "تعرض أثر حجم الخط وتباعد الكلمات والحركات قبل القراءة.")
+        case .tashkeel: ("إظهار الحركات", "فعّلها لعرض التشكيل، أو ألغها لإخفائه.")
         }
     }
 }
@@ -37,36 +39,66 @@ struct AppTip: Tip {
     var message: Text? { Text(step.info.text) }
 }
 
-// MARK: - التلميح الحالي
+// MARK: - التلميح الحالي: كل صفحة لها ترتيبها
+enum TourPage { case mushaf, settings, index, bookmarks }
+
+extension TourStep {
+    var page: TourPage {
+        switch self {
+        case .ruler, .listen, .record, .hide, .bookmark, .search, .settings: .mushaf
+        case .index: .index
+        case .bookmarks: .bookmarks
+        default: .settings
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class AppTour {
     static let shared = AppTour()
     var isReady = false
     var isInSettings = false
-    private(set) var step = TourStep(rawValue: UserDefaults.standard.integer(forKey: "tourStep"))
+    var tab: AppTab = .quran
+    /// التلميحات اللي انقفلت
+    private var seen = Set(UserDefaults.standard.array(forKey: "tourSeen") as? [Int] ?? [])
+
+    /// تلميح الإعدادات الحالي (للسكرول)
+    var step: TourStep? { first(in: .settings) }
+
+    private var visiblePage: TourPage {
+        if isInSettings { return .settings }
+        switch tab {
+        case .quran: return .mushaf
+        case .index: return .index
+        case .bookmarks: return .bookmarks
+        }
+    }
+
+    private func first(in page: TourPage) -> TourStep? {
+        TourStep.allCases.first { $0.page == page && !seen.contains($0.rawValue) }
+    }
+
+    func shouldShow(_ step: TourStep) -> Bool {
+        isReady && step.page == visiblePage && step == first(in: step.page)
+    }
 
     func next(after current: TourStep) {
-        guard step == current else { return }
-        step = TourStep(rawValue: current.rawValue + 1)
-        UserDefaults.standard.set(current.rawValue + 1, forKey: "tourStep")
+        guard current == first(in: current.page) else { return }
+        seen.insert(current.rawValue)
+        UserDefaults.standard.set(Array(seen), forKey: "tourSeen")
     }
 }
 
 // MARK: - للاستخدام: .tour(.ruler)
 struct TourTip: ViewModifier {
     let step: TourStep?
-    
+
     private var isCurrent: Bool {
-        guard let step, AppTour.shared.isReady, AppTour.shared.step == step else { return false }
-        let isSettingsStep = (TourStep.fontSize.rawValue...TourStep.stats.rawValue).contains(step.rawValue)
-        let isTabStep = step == .index || step == .bookmarks
-        
-        if isSettingsStep { return AppTour.shared.isInSettings }
-        if isTabStep { return !AppTour.shared.isInSettings }
-        return true
+        guard let step else { return false }
+        return AppTour.shared.shouldShow(step)
     }
-    
+
     func body(content: Content) -> some View {
         content
             .popoverTip(isCurrent ? step.map { AppTip(step: $0) } : nil)

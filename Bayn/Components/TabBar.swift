@@ -130,6 +130,9 @@
 					mushaf.scrollTarget = mushaf.currentPage
 				}
 			}
+            .onChange(of: selection, initial: true) { _, tab in
+                AppTour.shared.tab = tab
+            }
 			.environment(router)
             .onChange(of: router.isShowingSettings) { _, isOpen in
                             guard isOpen else {
@@ -201,8 +204,8 @@
 							}
 						}
 					}
-					.buttonStyle(.plain)
-                    .tour(tab == .index ? .index : tab == .bookmarks ? .bookmarks : nil)
+                    .buttonStyle(.plain)
+
 				}
 			}
 			.padding(6)

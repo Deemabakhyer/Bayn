@@ -106,9 +106,13 @@ struct BaynSettingsView: View {
                 }
                 
                 .task(id: AppTour.shared.step) {
+                    guard let step = AppTour.shared.step,
+                          step.rawValue > TourStep.tashkeel.rawValue,
+                          step.rawValue <= TourStep.stats.rawValue else { return }
                     try? await Task.sleep(for: .milliseconds(300))
-                    guard let step = AppTour.shared.step else { return }
-                    withAnimation { proxy.scrollTo(step, anchor: .top) }
+                    withAnimation(.easeInOut(duration: 0.6)) {
+                        proxy.scrollTo(step, anchor: .center)
+                    }
                 }
             }
         }
@@ -221,6 +225,7 @@ struct BaynSettingsView: View {
                         fontSizeDraft = viewModel.arabicFontSizeLabel
                     }
                 }
+                .tourCard(.preview)
             
             HStack {
                 Button {
@@ -289,6 +294,7 @@ struct BaynSettingsView: View {
                     .foregroundStyle(primaryText.opacity(0.9))
                     .environment(\.layoutDirection, .leftToRight)
             }
+            .tourCard(.tashkeel)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .trailing)

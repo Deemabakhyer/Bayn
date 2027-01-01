@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 // MARK: - 2. Shared style
 struct BookmarkTheme {
@@ -72,6 +73,20 @@ struct BookmarksView: View {
             .padding(.bottom, 90)   // مساحة للشريط السفلي
         }
         .background(theme.background)
+        .overlay {
+                    if AppTour.shared.shouldShow(.bookmarks) {
+                        TipView(AppTip(step: .bookmarks))
+                            .padding(.horizontal, 32)
+                            .task {
+                                for await status in AppTip(step: .bookmarks).statusUpdates {
+                                    if case .invalidated = status {
+                                        AppTour.shared.next(after: .bookmarks)
+                                        break
+                                    }
+                                }
+                            }
+                    }
+                }
         .environment(\.layoutDirection, .rightToLeft)
     }
     

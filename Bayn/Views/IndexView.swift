@@ -33,6 +33,7 @@
 					title
 					if let reading = viewModel.continueReading, viewModel.searchText.isEmpty {
 						continueCard(reading)
+                            .tour(.index)
 						.padding(.top, 16)
 					}
 					searchField
