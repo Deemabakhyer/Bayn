@@ -151,6 +151,7 @@
 				.accessibilityLabel("الإعدادات")
 				.padding(.trailing, 12)
 				.transition(.opacity)
+                .tour(.settings)
 			}
 		}
 	}

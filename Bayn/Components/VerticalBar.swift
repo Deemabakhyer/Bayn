@@ -66,6 +66,7 @@
 					.buttonStyle(.plain)
 					.disabled(isDisabled)
 					.allowsHitTesting(!isDisabled)
+                    .tour(tourStep(for: tool))
 				}
 			}
 			.padding(6)
@@ -79,6 +80,17 @@
 			}
 			return isOn ? Color.white : Color.primary
 		}
+        private func tourStep(for tool: ReadingTool) -> TourStep? {   // جديد
+            switch tool {
+            case .ruler: .ruler
+            case .listen: .listen
+            case .record: .record
+            case .focus: .hide
+            case .bookmark: .bookmark
+            case .search: .search
+            case .index: nil
+            }
+        }
 
 		/// العين المفعلة تصير عين عليها خط، والعلامة المحفوظة تصير معبّاة
 		private func iconName(for tool: ReadingTool, isOn: Bool) -> String {

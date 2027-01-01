@@ -131,6 +131,17 @@
 				}
 			}
 			.environment(router)
+            .onChange(of: router.isShowingSettings) { _, isOpen in
+                            guard isOpen else {
+                                AppTour.shared.isInSettings = false
+                                return
+                            }
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(700))   // لين تثبت الصفحة
+                                AppTour.shared.next(after: .settings)
+                                AppTour.shared.isInSettings = router.isShowingSettings
+                            }
+                        }
 			.environment(\.layoutDirection, .rightToLeft)
 		}
 
@@ -191,6 +202,7 @@
 						}
 					}
 					.buttonStyle(.plain)
+                    .tour(tab == .index ? .index : tab == .bookmarks ? .bookmarks : nil)
 				}
 			}
 			.padding(6)

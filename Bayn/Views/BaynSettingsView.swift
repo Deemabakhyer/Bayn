@@ -5,14 +5,14 @@ import SwiftUI
 struct BaynSettingsView: View {
     @State private var viewModel: BaynSettingsViewModel
     var onBack: (() -> Void)?
-
+    
     @Environment(\.colorScheme) private var colorScheme
-
+    
     @State private var uthmaniPreviewHeight: CGFloat?
     @State private var maqrooCompensation: CGFloat = 1.0
     @State private var fontSizeDraft: String = ""
     @FocusState private var isFontSizeFocused: Bool
-
+    
     init(
         initialState: BaynSettingsState = BaynSettingsState(),
         onBack: (() -> Void)? = nil
@@ -20,15 +20,15 @@ struct BaynSettingsView: View {
         _viewModel = State(initialValue: BaynSettingsViewModel(initialState: initialState))
         self.onBack = onBack
     }
-
+    
     private var fontStyle: QuranFontStyle { viewModel.state.fontStyle }
     private var cardStyle: SettingsCardStyle { SettingsCardStyle(isDark: isDark, fontStyle: fontStyle) }
     private var isDark: Bool { colorScheme == .dark }
-
+    
     private var cardTitleFontSize: CGFloat {
         fontStyle == .readable ? 20 : 16
     }
-
+    
     private var screenBackground: Color { isDark ? .Moss : .Parchment }
     private var cardBackground: Color { isDark ? .Fern : .Sage }
     private var accent: Color { isDark ? .Lilac : .Mauve }
@@ -37,7 +37,7 @@ struct BaynSettingsView: View {
     private var primaryText: Color { isDark ? .Parchment : .Moss }
     private var selectedSegmentText: Color { isDark ? .Parchment : .Moss }
     private var unselectedSegmentText: Color { isDark ? .Moss : .Moss.opacity(0.55) }
-
+    
     private var fontStyleBinding: Binding<QuranFontStyle> {
         Binding(
             get: { viewModel.state.fontStyle },
@@ -48,52 +48,68 @@ struct BaynSettingsView: View {
             }
         )
     }
-
+    
     var body: some View {
         ZStack(alignment: .top) {
             backgroundLayer
-
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
-                    headerBar
-                        .padding(.top, 8)
-                        .padding(.bottom, 6)
-
-                    fontSizeCard
-                    // الخط: إعداد واحد (العثماني = المصحف عثماني والتطبيق ثمانية، أو أي خط ثاني للتطبيق كله)
-                    QuranFontCard(style: cardStyle) { style in
-                        if viewModel.state.fontStyle != style { fontStyleBinding.wrappedValue = style }
+            
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        headerBar
+                            .padding(.top, 8)
+                            .padding(.bottom, 6)
+                        
+                        fontSizeCard
+                            .tourCard(.fontSize)
+                        
+                        // الخط: إعداد واحد (العثماني = المصحف عثماني والتطبيق ثمانية، أو أي خط ثاني للتطبيق كله)
+                        QuranFontCard(style: cardStyle) { style in
+                            if viewModel.state.fontStyle != style { fontStyleBinding.wrappedValue = style }
+                        }
+                        .tourCard(.fontType)
+                        sliderCard(
+                            title: "تباعد الأسطر",
+                            value: $viewModel.state.lineSpacing,
+                            range: 0...24,
+                            step: 1,
+                            valueText: String(format: "%.0f", viewModel.state.lineSpacing)
+                        )
+                        .tourCard(.lineSpacing)
+                        sliderCard(
+                            title: "تباعد الكلمات",
+                            value: $viewModel.state.wordSpacing,
+                            range: 0...16,
+                            step: 1,
+                            valueText: String(format: "%.0f", viewModel.state.wordSpacing)
+                        )
+                        .tourCard(.wordSpacing)
+                        // المظهر، وألوان كل وضع لحاله، والحروف الصعبة
+                        AppearanceCard(style: cardStyle)
+                            .tourCard(.appearance)
+                        ReadingColorsCard(style: cardStyle)
+                            .tourCard(.colors)
+                        LetterColorsCard(style: cardStyle)
+                            .tourCard(.letters)
+                        
+                        // صفحات ثانية
+                        SettingsLinkRow(style: cardStyle, title: "إحصائياتي", icon: "chart.bar.fill") {
+                            StatsView(fontStyle: fontStyle)
+                        }
+                        .tour(.stats).id(TourStep.stats)
+                        SettingsLinkRow(style: cardStyle, title: "عن بيّن", icon: "info.circle") {
+                            AboutView(fontStyle: fontStyle)
+                        }
                     }
-                    sliderCard(
-                        title: "تباعد الأسطر",
-                        value: $viewModel.state.lineSpacing,
-                        range: 0...24,
-                        step: 1,
-                        valueText: String(format: "%.0f", viewModel.state.lineSpacing)
-                    )
-                    sliderCard(
-                        title: "تباعد الكلمات",
-                        value: $viewModel.state.wordSpacing,
-                        range: 0...16,
-                        step: 1,
-                        valueText: String(format: "%.0f", viewModel.state.wordSpacing)
-                    )
-
-                    // المظهر، وألوان كل وضع لحاله، والحروف الصعبة
-                    AppearanceCard(style: cardStyle)
-                    ReadingColorsCard(style: cardStyle)
-                    LetterColorsCard(style: cardStyle)
-
-                    // صفحات ثانية
-                    SettingsLinkRow(style: cardStyle, title: "إحصائياتي", icon: "chart.bar.fill") {
-                        StatsView(fontStyle: fontStyle)
-                    }
-                    SettingsLinkRow(style: cardStyle, title: "عن بيّن", icon: "info.circle") {
-                        AboutView(fontStyle: fontStyle)
-                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 32)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 32)
+                
+                .task(id: AppTour.shared.step) {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard let step = AppTour.shared.step else { return }
+                    withAnimation { proxy.scrollTo(step, anchor: .top) }
+                }
             }
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -111,11 +127,11 @@ struct BaynSettingsView: View {
             }
         }
     }
-
+    
     private var backgroundLayer: some View {
         ZStack {
             screenBackground.ignoresSafeArea()
-
+            
             RadialGradient(
                 colors: [
                     cardBackground.opacity(isDark ? 0.35 : 0.45),
@@ -128,7 +144,7 @@ struct BaynSettingsView: View {
             .ignoresSafeArea()
         }
     }
-
+    
     private var headerBar: some View {
         HStack(alignment: .center) {
             BackButton()
@@ -137,9 +153,9 @@ struct BaynSettingsView: View {
                         onBack?()
                     }
                 )
-
+            
             Spacer()
-
+            
             // نفس عنوان الفهرس: الشعاع خفيف ورا العنوان
             Text("الإعدادات")
                 .offset(x: 21, y: -13)
@@ -151,7 +167,7 @@ struct BaynSettingsView: View {
         .frame(maxWidth: .infinity)
         .navigationBarBackButtonHidden(true)
     }
-
+    
     /// الشعاع ورا العنوان (نفس الفهرس والمرجعيات)
     private var titleOrnament: some View {
         Image("SurahOrnament")
@@ -164,17 +180,17 @@ struct BaynSettingsView: View {
             .offset(x: 26, y: 3)
             .accessibilityHidden(true)
     }
-
+    
     private var fontSizeCard: some View {
         let baseSize = CGFloat(viewModel.state.fontSize)
         let previewFontSize = fontStyle == .readable ? baseSize * maqrooCompensation : baseSize
-
+        
         return VStack(alignment: .trailing, spacing: 18) {
             Text("حجم الخط")
                 .font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
                 .foregroundStyle(primaryText.opacity(0.9))
                 .frame(maxWidth: .infinity, alignment: .trailing)
-
+            
             // بالعلامات اللي يعرفها الخط المختار (عشان ما تنفصل الحروف)
             Text(MushafViewModel.fittedToChosenFont(viewModel.formattedPreviewText))
                 .font(AppFont.quranPreview(size: previewFontSize, style: fontStyle))
@@ -205,7 +221,7 @@ struct BaynSettingsView: View {
                         fontSizeDraft = viewModel.arabicFontSizeLabel
                     }
                 }
-
+            
             HStack {
                 Button {
                     viewModel.decrementFontSize()
@@ -217,9 +233,9 @@ struct BaynSettingsView: View {
                         .frame(width: 56, height: 44)
                 }
                 .buttonStyle(.plain)
-
+                
                 Spacer()
-
+                
                 TextField("", text: $fontSizeDraft)
                     .font(AppFont.ui(size: 18, style: fontStyle))
                     .foregroundStyle(Color.Moss)
@@ -240,9 +256,9 @@ struct BaynSettingsView: View {
                             commitFontSizeDraft()
                         }
                     }
-
+                
                 Spacer()
-
+                
                 Button {
                     viewModel.incrementFontSize()
                     fontSizeDraft = viewModel.arabicFontSizeLabel
@@ -257,17 +273,17 @@ struct BaynSettingsView: View {
             .padding(.horizontal, 12)
             .frame(height: 56)
             .background(Capsule().fill(trackBackground))
-
+            
             Divider()
                 .background(primaryText.opacity(0.18))
-
+            
             HStack {
                 Toggle("", isOn: $viewModel.state.showTashkeel)
                     .labelsHidden()
                     .tint(accent)
-
+                
                 Spacer()
-
+                
                 Text("إظهار الحركات")
                     .font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
                     .foregroundStyle(primaryText.opacity(0.9))
@@ -281,12 +297,12 @@ struct BaynSettingsView: View {
                 .fill(cardBackground.opacity(isDark ? 0.85 : 0.7))
         )
     }
-
+    
     private func commitFontSizeDraft() {
         viewModel.commitFontSize(fontSizeDraft)
         fontSizeDraft = viewModel.arabicFontSizeLabel
     }
-
+    
     private func sliderCard(
         title: String,
         value: Binding<CGFloat>,
@@ -300,14 +316,14 @@ struct BaynSettingsView: View {
                     .font(AppFont.ui(size: 15, style: fontStyle))
                     .foregroundStyle(primaryText.opacity(0.85))
                     .monospacedDigit()
-
+                
                 Spacer()
-
+                
                 Text(title)
                     .font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
                     .foregroundStyle(primaryText.opacity(0.9))
             }
-
+            
             Slider(value: value, in: range, step: step)
                 .tint(accent)
                 .environment(\.layoutDirection, .rightToLeft)
@@ -319,7 +335,7 @@ struct BaynSettingsView: View {
                 .fill(cardBackground.opacity(isDark ? 0.85 : 0.7))
         )
     }
-
+    
     private func segmentedCard<Option: Identifiable & Equatable>(
         title: String,
         options: [Option],
@@ -331,7 +347,7 @@ struct BaynSettingsView: View {
                 .font(AppFont.ui(size: cardTitleFontSize, style: fontStyle))
                 .foregroundStyle(primaryText.opacity(0.9))
                 .frame(maxWidth: .infinity, alignment: .trailing)
-
+            
             HStack(spacing: 0) {
                 ForEach(options) { option in
                     let isSelected = selection.wrappedValue == option

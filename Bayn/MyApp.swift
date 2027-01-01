@@ -1,6 +1,11 @@
 import SwiftUI
+import TipKit
 
 @main struct MyApp: App {
+    init() {
+            try? Tips.configure()
+        }
+
     var body: some Scene {
         WindowGroup {
             AppEntryView()
@@ -41,5 +46,6 @@ struct AppEntryView: View {
         }
 
         withAnimation(.easeOut(duration: 0.4)) { showSplash = false }
+        AppTour.shared.isReady = true
     }
 }
